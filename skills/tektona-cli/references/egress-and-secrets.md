@@ -35,6 +35,7 @@ a treatment that injects your key there.
 | Set a Basic credential (password via stdin) | `tektona secret set <key> --type basic --username <name>` (both halves rotate together) |
 | List secrets (keys only) | `tektona secret ls [folder] [--query TEXT] [--scope all\|project\|personal\|org]` (one folder level; `--query` searches every depth) |
 | Delete a secret | `tektona secret rm <full-key> [--scope ...]` |
+| List, rotate or retire sealing keys | `tektona project sealing-key ls\|rotate\|retire <keyId>` (alias `sk`; project key: project + personal secrets); `tektona org sealing-key ...` for the org key. Rotate and retire need admin |
 | List egress proxy profiles | `tektona egress-proxy ls` (alias `egress`) |
 | Show a proxy profile + rules | `tektona egress-proxy show <name>` |
 | Create a proxy profile | `tektona egress-proxy apply <name> [--scope project\|org] [--default]` (`--default` is project-scope only) |
