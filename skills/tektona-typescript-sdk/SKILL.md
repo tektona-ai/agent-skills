@@ -1,6 +1,6 @@
 ---
 name: tektona-typescript-sdk
-description: Use when Tektona is driven from TypeScript or JavaScript code with the `@tektona/sdk` package, rather than from a shell. Covers the `Tektona` client and its scope, sandboxes created from code, sandbox templates (create, build, logs, tags, versions, org and platform references), processes and their streamed output, preview URLs, SSH and VNC access tokens, secrets, egress network policies, pagination, and typed errors. For the `tektona` command line, use the `tektona-cli` skill instead.
+description: Use when Tektona is driven from TypeScript or JavaScript code with the `@tektona/sdk` package, rather than from a shell. Covers the `Tektona` client and its scope, sandboxes created from code, sandbox templates (create, build, logs, tags, versions, org and platform references), processes and their streamed output, files, git and file watches (`sandbox.files`, `sandbox.git`), preview URLs, SSH and VNC access tokens, secrets, egress network policies, pagination, and typed errors. For the `tektona` command line, use the `tektona-cli` skill instead.
 ---
 
 # Tektona TypeScript SDK
@@ -137,8 +137,9 @@ Three asymmetries bite:
 
 - **`delete` is service-only.** There is no `sandbox.delete()`. Call
   `tek.sandbox.delete(id)`.
-- **The sub-namespaces are instance-only.** `sandbox.process`, `sandbox.ssh`,
-  `sandbox.vnc`, `sandbox.desktop` and `sandbox.preview` have no `tek.sandbox.*`
+- **The sub-namespaces are instance-only.** `sandbox.process`, `sandbox.files`,
+  `sandbox.git`, `sandbox.ssh`, `sandbox.vnc`, `sandbox.desktop` and
+  `sandbox.preview` have no `tek.sandbox.*`
   equivalent. Get an instance first with `tek.sandbox.get(id)`.
 - **Where the service does mirror them, the names differ** —
   `sandbox.ssh.access()` is `tek.sandbox.createSshAccess(id)`,
@@ -455,13 +456,15 @@ carrying `statusCode` — `AuthenticationError` (401), `AuthorizationError` (403
 
 **Catch the base classes, not the specific ones.** The SDK exports several
 subclasses it never constructs — `SandboxNotFoundError`, `SecretNotFoundError`,
-`FileNotFoundError`, `CommandExitError`, `NotEnoughSpaceError` and
-`EgressNetworkPolicyError` are types only, so `instanceof` against them never
-fires. Every 404 arrives as a plain `NotFoundError`. The subclasses that are
-really thrown are `ProcessNotFoundError` (404 on an unknown process ref),
-`LoggingDisabledError` (409 from `logs()` on a process with `maxLogBytes: 0`),
-`TimeoutError` and `ProcessExitedError` (both from `waitForPort`), and
-`ProcessStreamClosedError` when a stream drops.
+`CommandExitError`, `NotEnoughSpaceError` and `EgressNetworkPolicyError` are
+types only, so `instanceof` against them never fires. Every other 404 arrives
+as a plain `NotFoundError`. The subclasses that are really thrown are
+`ProcessNotFoundError` (404 on an unknown process ref), `FileNotFoundError`
+(404 on a missing path in `sandbox.files`), `LoggingDisabledError` (409 from
+`logs()` on a process with `maxLogBytes: 0`), `TimeoutError` and
+`ProcessExitedError` (both from `waitForPort`), `FilesWatchLostError` from a
+file watch, and `ProcessStreamClosedError` when a stream drops. For any other
+API refusal, branch on `err.code` — see "Files and git" below.
 
 `InvalidArgumentError` is also raised **client-side**, before any request, for a
 missing scope or an out-of-range preview TTL. Those instances carry no
@@ -524,6 +527,122 @@ const dev = await sandbox.process.getByName('dev-server')   // 409 without the r
 Call `resume()` first when you re-attach to a sandbox that may have auto-paused.
 Expect a few seconds of extra latency on first contact.
 
+## Files and git
+
+`sandbox.files` and `sandbox.git` work on the sandbox file system. Use them, not
+`process.run('cat …')` or a here-doc. A path is absolute, or relative to the
+sandbox working directory. `~` and `~/…` name the home of the user that the
+operation runs as; `~name` is refused with 422. Every `files` method takes
+`user` (a name or uid, for example `'root'`); the default is the image user.
+
+The SDK sends these calls to the sandbox **access endpoint**
+(`sandbox.access_endpoint`), not to `apiUrl`, and gets a scoped access token
+when the endpoint needs one. Do not build these URLs yourself.
+
+| Method | Notes |
+|---|---|
+| `list(path, { depth, limit, perDirLimit, exclude, gitignore })` | `depth` default 1 (0 = the entry only); `limit` default 5000. Symlinks are listed, not followed. A cut list sets `truncated`; `truncated_paths` names each folder not fully listed — list it again without `perDirLimit`. `exclude` (64 max): a name without `/` matches at any depth. `gitignore` needs a work tree, else `not_a_git_repository` |
+| `stat(path)` | `{ size, etag? }`; no ETag above 1 GiB |
+| `read(path)` / `readText(path)` | `{ bytes, etag? }` / `{ text, etag? }`; `readText` throws `TypeError` on bytes that are not UTF-8. A directory is 400 `is_a_directory` |
+| `readStream(path)` | A stream that rejects a short body |
+| `readStream(path, { offset, ifRange })` | Resume with `Range`. `{ stream, partial, etag }`: append when `partial`, else the stream is the whole file. An offset past the end is 416 |
+| `write(path, data, { ifMatch, createOnly, mode })` | `string`, `Uint8Array`, `Blob` or `ReadableStream`, any size. Creates parents; replaces atomically. Returns `{ entry, etag }`. Without `mode`, a replaced file keeps its mode |
+| `writeFiles([{ path, data, mode? }])` | One tar upload. New files get `0o644`. Each file is atomic, the set is not |
+| `remove(path, { recursive })` | A full directory without `recursive` is 409 `directory_not_empty` |
+| `move(from, to, { overwrite })` | Existing `to` is 409 `already_exists`; the parent of `to` must exist |
+| `makeDir(path, { mode })` | Like `mkdir -p`; `{ entry, created }`. An existing file is 409 `already_exists` |
+| `setMode(path, 0o755)` / `setOwner(path, { owner, group })` | Like `chmod` / `chown`. Only root changes an owner: pass `user: 'root'` |
+| `downloadArchive(path \| paths, { format, exclude })` | tar (default) or `tar.gz` stream; several paths go in under their base names |
+| `uploadArchive(dir, data, { format })` | Extracts into `dir`. Not atomic: upload into a new dir, then `move` |
+| `signedUrl(path, { method: 'GET' \| 'PUT', expiresIn })` | `{ url, expiresAt, singleUse }`. `expiresIn` 1–900 s, default 300. A `PUT` URL uploads once. The URL is a credential |
+| `watch(path, { recursive, exclude, includeEntry })` | Async iterable of `ready`, `changes`, `resync`, `end`. `watch.close()` or `break` ends it |
+
+```ts
+const { text, etag } = await sandbox.files.readText('src/main.ts')
+await sandbox.files.write('src/main.ts', text + '\n// done\n', { ifMatch: etag })   // 412 if it changed
+await sandbox.files.write('notes.md', '# Notes\n', { createOnly: true })            // 412 if it exists
+await sandbox.files.write('/etc/hosts', hosts, { user: 'root' })
+await sandbox.files.write('run.sh', '#!/bin/sh\necho ok\n', { mode: 0o755 })
+await sandbox.files.write('data/big.tar', (await fetch(url)).body!)                 // stream upload
+const tree = await sandbox.files.list('.', { depth: 3, perDirLimit: 200, exclude: ['node_modules', '.git'] })
+```
+
+**Watch.** Wait for `ready`, then list, then apply `changes`. On `resync`, list
+again. An `end` frame completes the loop; `ev.reason` says why, for example
+`sandbox_paused`, `not_found`, `too_many_watches` or `forbidden`. A lost watch
+throws `FilesWatchLostError` (`reason`: `expired`, `server_shutdown` or
+`connection_lost`). The SDK does not reconnect: open a new watch and list
+again, with a backoff up to 30 s. A watch expires after 15 minutes.
+
+```ts
+import { FilesWatchLostError } from '@tektona/sdk'
+
+const watch = sandbox.files.watch('src', { recursive: true, exclude: ['node_modules'] })
+try {
+  for await (const ev of watch) {
+    if (ev.type === 'ready' || ev.type === 'resync') reload(await sandbox.files.list('src', { depth: 4 }))
+    else if (ev.type === 'changes') apply(ev.changes)   // { path, op, type?, old_path?, entry? }
+    else break                                           // 'end'
+  }
+} catch (err) {
+  if (!(err instanceof FilesWatchLostError)) throw err
+  // reopen the watch and list again
+}
+```
+
+**Git.** `sandbox.git` runs git in the sandbox as the image user. Clone over
+HTTPS only; the project's git credentials authenticate it at the egress
+boundary. `path` is a directory in the work tree; a path outside one is
+`not_a_git_repository`.
+
+```ts
+const root = await sandbox.git.clone('https://github.com/acme/app.git', 'app', { depth: 1 })
+await sandbox.git.createBranch(root, 'fix-login', { checkout: true })
+const { files } = await sandbox.git.status(root)
+const diff = await sandbox.git.diff(root, { base: 'main' })      // per file; blob(root, f.old_oid) for the base side
+await sandbox.git.stage(root, ['src/login.ts'])                  // [] stages everything
+await sandbox.git.commit(root, 'Fix login', { authorName: 'Agent', authorEmail: 'agent@example.com' })
+await sandbox.git.push(root, { branch: 'fix-login', setUpstream: true })
+const commits = await sandbox.git.log(root, { limit: 20 })      // newest first; limit max 500
+```
+
+Also: `diffSummary`, `patch` (use `bytes` for `git apply -p1`), `files`,
+`ignored`, `branches`, `checkout`, `deleteBranch`, `unstage`, `discard`,
+`restore`, `reset`, `init`, `remotes`, `addRemote`, `removeRemote`, `fetch`,
+`pull`, `getConfig` and `setConfig`. A commit with nothing staged throws
+`nothing_to_commit`; pass `allowEmpty: true` to commit anyway. A commit with no
+author and no `user.name`/`user.email` throws `git_identity_missing`. Config
+takes only `user.name`, `user.email`, `core.autocrlf`, `pull.rebase` and
+`init.defaultBranch`. A remote URL with credentials, an `http://` URL or an SSH
+URL is refused with 422.
+
+**Errors to handle.** Branch on `err.code` of the `ApiError`:
+
+- `FileNotFoundError` (404 `not_found`) — the path does not exist.
+- 412 `precondition_failed` (plain `ApiError`) — `ifMatch` or `createOnly`
+  failed. There is no separate class.
+- 429 `too_many_transfers` (`RateLimitError`) — a sandbox allows 32 open
+  transfers. Retry after a delay.
+- 409 `busy` (`ConflictError`) — the sandbox runs 8 file and git operations at
+  once. Retry.
+- 403 (`AuthorizationError`) — a write, a `user`, `gitignore`, a `PUT` signed
+  URL or any git call needs operate access.
+- `FilesWatchLostError` — see Watch.
+
+**Gotchas.**
+
+- **A paused sandbox refuses files and git calls with 409**, and ends an open
+  watch with `end` reason `sandbox_paused` (or `FilesWatchLostError`). The SDK
+  does not resume for them. Call `sandbox.resume()` first, then open a new
+  watch.
+- **A reader can observe but not write a shared sandbox.** `list`, `read`,
+  `stat`, `watch` and a `GET` signed URL work. Writes, `user`, `gitignore`, a
+  `PUT` signed URL and every git call throw `AuthorizationError` (403).
+- **`ifMatch` guards against other API writes only**, not against processes in
+  the sandbox.
+- **A git write that times out has an unknown outcome.** Check `status` or
+  `log` before you retry.
+
 ## Gaps — what the facade does not cover yet
 
 The SDK is alpha and the facade trails the API. These have **no ergonomic
@@ -536,7 +655,6 @@ method**:
 | Hard reset | `generated.resetSandbox` |
 | Sandbox visibility (public / private) | `public: true` at create time, or `generated.setSandboxVisibility` |
 | Project lifecycle defaults | `generated.getProjectLifecycleDefaults` / `updateProjectLifecycleDefaults` |
-| File upload and download | No such API — use `tektona sandbox cp` from the CLI, or write small files with `process.run` and a here-doc |
 | An SSH connection | `sandbox.ssh.access()` mints credentials only. Connect with your own ssh client, or run commands with `sandbox.process.run` |
 
 Reach the uncovered operations through the generated transport layer. It is
