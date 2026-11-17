@@ -541,7 +541,8 @@ these URLs yourself.
 
 | Method | Notes |
 |---|---|
-| `list(path, { depth, limit, perDirLimit, exclude, gitignore })` | `depth` default 1 (0 = the entry only); `limit` default 5000. Symlinks are listed, not followed. A cut list sets `truncated`; `truncated_paths` names each folder not fully listed — list it again without `perDirLimit`. `exclude` (64 max): a name without `/` matches at any depth. `gitignore` needs a work tree, else `not_a_git_repository` |
+| `list(path, { depth, limit, perDirLimit, exclude, gitignore, cursor })` | One page, depth first (a folder, then its entries; names in byte order). `depth` default 1 (0 = the entry only); `limit` default 5000. More entries: `pagination.next_cursor`; pass it as `cursor` with the same other options (another listing's cursor: `InvalidArgumentError`). Symlinks are listed, not followed. `truncated_paths` names folders that miss entries no page returns (`perDirLimit` cut, >100,000 entries, unreadable). `exclude` (64 max): a name without `/` matches at any depth. `gitignore` needs a work tree, else `not_a_git_repository` |
+| `listAll(path, { depth, limit, perDirLimit, exclude, gitignore })` | Async iterator over every entry: the entry at `path` first, then each entry once, page by page. Use `perDirLimit` to keep one large folder small |
 | `stat(path)` | `{ size, etag? }`; no ETag above 1 GiB |
 | `read(path)` / `readText(path)` | `{ bytes, etag? }` / `{ text, etag? }`; `readText` throws `TypeError` on bytes that are not UTF-8. A directory is 400 `is_a_directory` |
 | `readStream(path)` | A stream that rejects a short body |
@@ -564,7 +565,8 @@ await sandbox.files.write('notes.md', '# Notes\n', { createOnly: true })        
 await sandbox.files.write('/etc/hosts', hosts, { user: 'root' })
 await sandbox.files.write('run.sh', '#!/bin/sh\necho ok\n', { mode: 0o755 })
 await sandbox.files.write('data/big.tar', (await fetch(url)).body!)                 // stream upload
-const tree = await sandbox.files.list('.', { depth: 3, perDirLimit: 200, exclude: ['node_modules', '.git'] })
+const page = await sandbox.files.list('.', { depth: 3, perDirLimit: 200, exclude: ['node_modules', '.git'] })
+for await (const e of sandbox.files.listAll('.', { depth: 32, exclude: ['node_modules', '.git'] })) console.log(e.path)
 ```
 
 **Watch.** Wait for `ready`, then list, then apply `changes`. On `resync`, list
@@ -580,7 +582,7 @@ import { FilesWatchLostError } from '@tektona/sdk'
 const watch = sandbox.files.watch('src', { recursive: true, exclude: ['node_modules'] })
 try {
   for await (const ev of watch) {
-    if (ev.type === 'ready' || ev.type === 'resync') reload(await sandbox.files.list('src', { depth: 4 }))
+    if (ev.type === 'ready' || ev.type === 'resync') reload(await Array.fromAsync(sandbox.files.listAll('src', { depth: 4 })))
     else if (ev.type === 'changes') apply(ev.changes)   // { path, op, type?, old_path?, entry? }
     else break                                           // 'end'
   }
