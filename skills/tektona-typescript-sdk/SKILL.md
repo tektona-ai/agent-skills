@@ -501,8 +501,8 @@ await sandbox.updateLifecycleConfig({ auto_pause_after: '15m', auto_resume: true
 
 `auto_pause_after` and `auto_delete_after` are Go duration strings. In the
 **create** body, `'0'` means never and an omitted field inherits the project or
-platform default. In `updateLifecycleConfig`, an **empty string** disables the
-timer. `auto_delete_after` applies only to a **paused** sandbox and its clock
+platform default. In `updateLifecycleConfig`, `'0'` disables the timer and an
+**empty string** clears the sandbox's own value, so the default applies again. `auto_delete_after` applies only to a **paused** sandbox and its clock
 starts at the pause — read `'7d'` as "delete 7 days after it pauses". A resume
 clears the clock. `preventAutoPause: true` on a single process is the narrower
 alternative: it pins the sandbox awake for that process's lifetime only.
