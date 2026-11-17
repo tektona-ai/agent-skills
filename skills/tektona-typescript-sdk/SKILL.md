@@ -536,8 +536,8 @@ operation runs as; `~name` is refused with 422. Every `files` method takes
 `user` (a name or uid, for example `'root'`); the default is the image user.
 
 The SDK sends these calls to the sandbox **access endpoint**
-(`sandbox.access_endpoint`), not to `apiUrl`, and gets a scoped access token
-when the endpoint needs one. Do not build these URLs yourself.
+(`sandbox.access_endpoint`), not to `apiUrl`, with the API key. Do not build
+these URLs yourself.
 
 | Method | Notes |
 |---|---|
