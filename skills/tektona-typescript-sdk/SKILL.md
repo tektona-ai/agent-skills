@@ -182,7 +182,7 @@ Three asymmetries bite:
 | Start a background process | `sandbox.process.start('npm run dev', { name: 'dev-server' })` |
 | Wait for a port | `handle.waitForPort(3000, { timeoutMs: 30_000 })` |
 | Tail logs | `for await (const ev of handle.logs({ follow: true, tail: 100 })) …` |
-| Wait for exit | `await handle.wait()` → exit code |
+| Wait for exit | `await handle.wait()` → `{ exitCode, signal, finishReason }` |
 | Stop / signal | `handle.stop({ force: true })` / `handle.signal('SIGHUP')` |
 | Interactive PTY | `handle.attach({ onData })` → `{ write, resize, signal, detach }` |
 | Address a process later | `sandbox.process.getByName('dev-server')` / `.getById(ulid)` |
