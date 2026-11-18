@@ -549,7 +549,7 @@ these URLs yourself.
 |---|---|
 | `list(path, { depth, limit, perDirLimit, exclude, gitignore, cursor })` | One page, depth first (a folder, then its entries; names in byte order). `depth` default 1 (0 = the entry only); `limit` default 5000. More entries: `pagination.next_cursor`; pass it as `cursor` with the same other options (another listing's cursor: `InvalidArgumentError`). Symlinks are listed, not followed. `truncated_paths` names folders that miss entries no page returns (`perDirLimit` cut, >100,000 entries, unreadable). `exclude` (64 max): a name without `/` matches at any depth. `gitignore` needs a work tree, else `not_a_git_repository` |
 | `listAll(path, { depth, limit, perDirLimit, exclude, gitignore })` | Async iterator over every entry: the entry at `path` first, then each entry once, page by page. Use `perDirLimit` to keep one large folder small |
-| `stat(path)` | The entry, as `list(path, { depth: 0 })` gives it, for a file, folder or symlink; a regular file also has `etag` (none above 1 GiB) |
+| `stat(path)` | The entry, as `list(path, { depth: 0 })` gives it, for a file, folder or symlink; a regular file also has `etag` (opaque, any size) |
 | `etag(path)` | The ETag of a regular file, one `HEAD` |
 | `read(path, { ifNoneMatch })` / `readText(path)` | `{ bytes, etag? }` / `{ text, etag? }`; `readText` throws `TypeError` on bytes that are not UTF-8. A directory is 400 `is_a_directory`. With `ifNoneMatch`, an unchanged file returns `{ notModified: true }` |
 | `readStream(path)` | A stream that rejects a short body |
