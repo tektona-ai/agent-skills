@@ -577,8 +577,8 @@ for await (const e of sandbox.files.listAll('.', { depth: 32, exclude: ['node_mo
 ```
 
 **Watch.** Wait for `ready`, then list, then apply `changes`. On `resync`, list
-again. An `end` frame completes the loop; `ev.reason` says why, for example
-`sandbox_paused`, `not_found`, `too_many_watches` or `forbidden`. A lost watch
+again. An `end` frame after `ready` completes the loop; `ev.reason` says why,
+for example `sandbox_paused`, `sandbox_deleted` or `forbidden`. A lost watch
 throws `FilesWatchLostError` (`reason`: `expired`, `server_shutdown` or
 `connection_lost`). A watch that fails before `ready` throws the cause
 instead, for example `SandboxPausedError` or `AuthorizationError`. The SDK
