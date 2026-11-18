@@ -455,12 +455,14 @@ carrying `statusCode` — `AuthenticationError` (401), `AuthorizationError` (403
 (402), `ConflictError` (409), `RateLimitError` (429).
 
 **Catch the base classes, not the specific ones.** The SDK exports several
-subclasses it never constructs — `SandboxNotFoundError`, `SecretNotFoundError`,
-`CommandExitError`, `NotEnoughSpaceError` and `EgressNetworkPolicyError` are
-types only, so `instanceof` against them never fires. Every other 404 arrives
-as a plain `NotFoundError`. The subclasses that are really thrown are
-`ProcessNotFoundError` (404 on an unknown process ref), `FileNotFoundError`
-(404 on a missing path in `sandbox.files`), `LoggingDisabledError` (409 from
+subclasses it never constructs — `SecretNotFoundError`, `CommandExitError`,
+`NotEnoughSpaceError` and `EgressNetworkPolicyError` are types only, so
+`instanceof` against them never fires. The subclasses that are really thrown
+are `ProcessNotFoundError` (404 on an unknown process ref), `FileNotFoundError`
+(404 on a missing path in `sandbox.files` and `sandbox.git`),
+`SandboxNotFoundError` (404 `sandbox_not_found` from files and git),
+`SandboxPausedError` (409 `sandbox_paused`), `PreconditionFailedError` (412),
+`GitError` (a `git_*` code), `UnavailableError` (503), `LoggingDisabledError` (409 from
 `logs()` on a process with `maxLogBytes: 0`), `TimeoutError` and
 `ProcessExitedError` (both from `waitForPort`), `FilesWatchLostError` from a
 file watch, and `ProcessStreamClosedError` when a stream drops. For any other
@@ -534,6 +536,10 @@ Expect a few seconds of extra latency on first contact.
 sandbox working directory. `~` and `~/…` name the home of the user that the
 operation runs as; `~name` is refused with 422. Every `files` method takes
 `user` (a name or uid, for example `'root'`); the default is the image user.
+Every `files` and `git` call takes `resume: true` to resume a paused sandbox
+first; `watch` and `signedUrl` never resume one. A method returns the API body
+with snake_case keys; it unwraps only a body that holds `entry` and nothing
+else (`move`, `setMode`, `setOwner`).
 
 The SDK sends these calls to the sandbox **access endpoint**
 (`sandbox.access_endpoint`), not to `apiUrl`, with the API key. Do not build
@@ -543,11 +549,12 @@ these URLs yourself.
 |---|---|
 | `list(path, { depth, limit, perDirLimit, exclude, gitignore, cursor })` | One page, depth first (a folder, then its entries; names in byte order). `depth` default 1 (0 = the entry only); `limit` default 5000. More entries: `pagination.next_cursor`; pass it as `cursor` with the same other options (another listing's cursor: `InvalidArgumentError`). Symlinks are listed, not followed. `truncated_paths` names folders that miss entries no page returns (`perDirLimit` cut, >100,000 entries, unreadable). `exclude` (64 max): a name without `/` matches at any depth. `gitignore` needs a work tree, else `not_a_git_repository` |
 | `listAll(path, { depth, limit, perDirLimit, exclude, gitignore })` | Async iterator over every entry: the entry at `path` first, then each entry once, page by page. Use `perDirLimit` to keep one large folder small |
-| `stat(path)` | `{ size, etag? }`; no ETag above 1 GiB |
-| `read(path)` / `readText(path)` | `{ bytes, etag? }` / `{ text, etag? }`; `readText` throws `TypeError` on bytes that are not UTF-8. A directory is 400 `is_a_directory` |
+| `stat(path)` | The entry, as `list(path, { depth: 0 })` gives it, for a file, folder or symlink; a regular file also has `etag` (none above 1 GiB) |
+| `etag(path)` | The ETag of a regular file, one `HEAD` |
+| `read(path, { ifNoneMatch })` / `readText(path)` | `{ bytes, etag? }` / `{ text, etag? }`; `readText` throws `TypeError` on bytes that are not UTF-8. A directory is 400 `is_a_directory`. With `ifNoneMatch`, an unchanged file returns `{ notModified: true }` |
 | `readStream(path)` | A stream that rejects a short body |
 | `readStream(path, { offset, ifRange })` | Resume with `Range`. `{ stream, partial, etag }`: append when `partial`, else the stream is the whole file. An offset past the end is 416 |
-| `write(path, data, { ifMatch, createOnly, mode })` | `string`, `Uint8Array`, `Blob` or `ReadableStream`, any size. Creates parents; replaces atomically. Returns `{ entry, etag }`. Without `mode`, a replaced file keeps its mode |
+| `write(path, data, { ifMatch, createOnly, mode })` | `string`, `Uint8Array`, `Blob` or `ReadableStream`, any size. Creates parents; replaces atomically. Returns `{ entry, etag, created }`. Without `mode`, a replaced file keeps its mode. `ifMatch: undefined` throws `InvalidArgumentError` |
 | `writeFiles([{ path, data, mode? }])` | One tar upload. New files get `0o644`. Each file is atomic, the set is not |
 | `remove(path, { recursive })` | A full directory without `recursive` is 409 `directory_not_empty` |
 | `move(from, to, { overwrite })` | Existing `to` is 409 `already_exists`; the parent of `to` must exist |
@@ -555,7 +562,7 @@ these URLs yourself.
 | `setMode(path, 0o755)` / `setOwner(path, { owner, group })` | Like `chmod` / `chown`. Only root changes an owner: pass `user: 'root'` |
 | `downloadArchive(path \| paths, { format, exclude })` | tar (default) or `tar.gz` stream; several paths go in under their base names |
 | `uploadArchive(dir, data, { format })` | Extracts into `dir`. Not atomic: upload into a new dir, then `move` |
-| `signedUrl(path, { method: 'GET' \| 'PUT', expiresIn })` | `{ url, expiresAt, singleUse }`. `expiresIn` 1–900 s, default 300. A `PUT` URL uploads once. The URL is a credential |
+| `signedUrl(path \| paths, { method: 'GET' \| 'PUT', expiresIn, format, exclude })` | `{ url, method, expires_at, single_use }`. `expiresIn` 1–900 s, default 300. A `PUT` URL uploads once. `format` (`GET` only) makes an archive URL; `exclude` and several paths need `format`. The URL is a credential |
 | `watch(path, { recursive, exclude, includeEntry })` | Async iterable of `ready`, `changes`, `resync`, `end`. `watch.close()` or `break` ends it |
 
 ```ts
@@ -573,8 +580,10 @@ for await (const e of sandbox.files.listAll('.', { depth: 32, exclude: ['node_mo
 again. An `end` frame completes the loop; `ev.reason` says why, for example
 `sandbox_paused`, `not_found`, `too_many_watches` or `forbidden`. A lost watch
 throws `FilesWatchLostError` (`reason`: `expired`, `server_shutdown` or
-`connection_lost`). The SDK does not reconnect: open a new watch and list
-again, with a backoff up to 30 s. A watch expires after 15 minutes.
+`connection_lost`). A watch that fails before `ready` throws the cause
+instead, for example `SandboxPausedError` or `AuthorizationError`. The SDK
+does not reconnect: open a new watch and list again, with a backoff up to
+30 s. A watch expires after 15 minutes.
 
 ```ts
 import { FilesWatchLostError } from '@tektona/sdk'
@@ -592,51 +601,67 @@ try {
 }
 ```
 
-**Git.** `sandbox.git` runs git in the sandbox as the image user. Clone over
-HTTPS only; the project's git credentials authenticate it at the egress
-boundary. `path` is a directory in the work tree; a path outside one is
-`not_a_git_repository`.
+**Git.** `sandbox.git` runs git in the sandbox as the image user, always; it
+takes no `user`. Clone over HTTPS only; the project's git credentials
+authenticate it at the egress boundary. Every method takes the work tree in
+`opts.path` (default `.`); only `clone(url, path)` and `init(path)` take it as
+an argument. A path outside a work tree is `not_a_git_repository`.
 
 ```ts
-const root = await sandbox.git.clone('https://github.com/acme/app.git', 'app', { depth: 1 })
-await sandbox.git.createBranch(root, 'fix-login', { checkout: true })
-const { files } = await sandbox.git.status(root)
-const diff = await sandbox.git.diff(root, { base: 'main' })      // per file; blob(root, f.old_oid) for the base side
-await sandbox.git.stage(root, ['src/login.ts'])                  // [] stages everything
-await sandbox.git.commit(root, 'Fix login', { authorName: 'Agent', authorEmail: 'agent@example.com' })
-await sandbox.git.push(root, { branch: 'fix-login', setUpstream: true })
-const commits = await sandbox.git.log(root, { limit: 20 })      // newest first; limit max 500
+const { root } = await sandbox.git.clone('https://github.com/acme/app.git', 'app', { depth: 1 })
+await sandbox.git.createBranch('fix-login', { path: root, checkout: true })  // returns the branch
+const { files } = await sandbox.git.status({ path: root })
+const diff = await sandbox.git.diff({ path: root, base: 'main' })  // per file; blob(f.old_oid, { path: root }) for the base side
+await sandbox.git.stage(['src/login.ts'], { path: root })          // [] stages everything
+const { oid } = await sandbox.git.commit('Fix login', { path: root, authorName: 'Agent', authorEmail: 'agent@example.com' })
+await sandbox.git.push({ path: root, branch: 'fix-login', setUpstream: true })
+const { commits, pagination } = await sandbox.git.log({ path: root, limit: 20 })  // newest first; limit max 500
+for await (const c of sandbox.git.logAll({ path: root })) console.log(c.subject)
 ```
 
-Also: `diffSummary`, `patch` (use `bytes` for `git apply -p1`), `files`,
-`ignored`, `branches`, `checkout`, `deleteBranch`, `unstage`, `discard`,
-`restore`, `reset`, `init`, `remotes`, `addRemote`, `removeRemote`, `fetch`,
-`pull`, `getConfig` and `setConfig`. A commit with nothing staged throws
+`log`, `branches`, `files` and `ignored` return one page with `pagination`
+(`has_more`, `next_cursor`); pass `next_cursor` as `cursor`, or use `logAll`,
+`branchesAll`, `filesAll` and `ignoredAll`. `status`, `diff`, `diffSummary`
+and `patch` set `truncated` when a very large work tree is cut; no call
+returns the rest.
+
+Also: `diffSummary`, `patch` (use `bytes` for `git apply -p1`), `checkout`,
+`deleteBranch`, `unstage`, `discard`, `restore`, `reset`, `init`, `remotes`
+(`{ remotes }`), `addRemote` (returns the remote), `removeRemote`, `fetch`,
+`pull`, `getConfig` (`undefined` for an unset key) and `setConfig`. A commit
+with nothing staged throws
 `nothing_to_commit`; pass `allowEmpty: true` to commit anyway. A commit with no
 author and no `user.name`/`user.email` throws `git_identity_missing`. Config
 takes only `user.name`, `user.email`, `core.autocrlf`, `pull.rebase` and
 `init.defaultBranch`. A remote URL with credentials, an `http://` URL or an SSH
 URL is refused with 422.
 
-**Errors to handle.** Branch on `err.code` of the `ApiError`:
+**Errors to handle.** Branch on the class, `err.code` or `err.retryable`
+(true for `busy`, a 429 and a 503):
 
 - `FileNotFoundError` (404 `not_found`) — the path does not exist.
-- 412 `precondition_failed` (plain `ApiError`) — `ifMatch` or `createOnly`
-  failed. There is no separate class.
-- 429 `too_many_transfers` (`RateLimitError`) — a sandbox allows 32 open
-  transfers. Retry after a delay.
-- 409 `busy` (`ConflictError`) — the sandbox runs 8 file and git operations at
-  once. Retry.
+- `SandboxNotFoundError` (404 `sandbox_not_found`) — the sandbox does not exist.
+- `SandboxPausedError` (409 `sandbox_paused`) — pass `resume: true`.
+- `PreconditionFailedError` (412 `precondition_failed`) — `ifMatch` or
+  `createOnly` failed.
+- `GitError` (422, a `git_*` code) — `git_failed` (conflict, unknown ref),
+  `git_identity_missing`, `git_not_installed`.
+- 429 `too_many_transfers` / `too_many_operations` (`RateLimitError`) — a
+  sandbox allows 32 open transfers and 8 file and git operations at once.
+  Retry after a delay.
+- 409 `busy` (`ConflictError`) — a path lock is held. Retry.
+- `UnavailableError` (503) — the sandbox did not answer. Retry.
+- 413 `too_large` — a result is above a limit.
 - 403 (`AuthorizationError`) — a write, a `user`, `gitignore`, a `PUT` signed
   URL or any git call needs operate access.
 - `FilesWatchLostError` — see Watch.
 
 **Gotchas.**
 
-- **A paused sandbox refuses files and git calls with 409**, and ends an open
-  watch with `end` reason `sandbox_paused` (or `FilesWatchLostError`). The SDK
-  does not resume for them. Call `sandbox.resume()` first, then open a new
-  watch.
+- **A paused sandbox refuses files and git calls with `SandboxPausedError`**,
+  and ends an open watch with `end` reason `sandbox_paused` (or
+  `FilesWatchLostError`). Pass `resume: true`, or call `sandbox.resume()`
+  first, then open a new watch.
 - **A reader can observe but not write a shared sandbox.** `list`, `read`,
   `stat`, `watch` and a `GET` signed URL work. Writes, `user`, `gitignore`, a
   `PUT` signed URL and every git call throw `AuthorizationError` (403).
