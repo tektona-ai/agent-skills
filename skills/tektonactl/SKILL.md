@@ -83,6 +83,11 @@ it with `tektona template create <name> --image <ref>` first.
 - You haven't created a sandbox yet — start with the `tektona-cli` skill.
 - You want the sandbox itself paused/forked/deleted — that's `tektona
   sandbox …` from outside, in `tektona-cli`.
+- You want the CPU, memory or disk use over time, or the time of a spike —
+  that's `tektona sandbox stats <id> --since 6h` from outside, in
+  `tektona-cli`. `tektonactl` has no usage command. Inside the sandbox, only
+  the present use is available: `free -h`, `df -h /`,
+  `ps -eo pid,comm,%cpu,rss --sort=-%cpu | head`.
 - You're capturing a screenshot for a one-off look — `tektona sandbox
   screenshot <id>` from outside is one command and does not require the
   desktop to be already started in the same way.

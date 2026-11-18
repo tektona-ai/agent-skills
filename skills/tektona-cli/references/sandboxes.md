@@ -1,6 +1,6 @@
 # Sandboxes: create, desktop, lifecycle, sharing
 
-Read this to create, wait for, view, fork, tag, pause, resume or delete a sandbox, set its lifecycle, or share it.
+Read this to create, wait for, view, fork, tag, pause, resume or delete a sandbox, set its lifecycle, share it, or read its CPU, memory and disk use.
 
 ## Contents
 
@@ -9,6 +9,7 @@ Read this to create, wait for, view, fork, tag, pause, resume or delete a sandbo
 - Desktop, VNC and screenshots
 - Fork and tags
 - Lifecycle: pause, wake, delete
+- Usage: CPU, memory, disk and spikes
 - Ownership and visibility
 
 ## Commands
@@ -32,6 +33,7 @@ Read this to create, wait for, view, fork, tag, pause, resume or delete a sandbo
 | Admin: any sandbox incl. private | `tektona admin sandbox ls\|get\|pause\|rm` `[--all-projects] [--owner <email>] [--orphaned] [--older-than 24h]` |
 | Show details | `tektona sandbox get <id>` (aliases: `info`, `show`, `details`) |
 | List listening ports | `tektona sandbox ports <id> [--json]` |
+| CPU, memory, disk use | `tektona sandbox stats <id> [-f] [--since 6h \| --start <rfc3339> --end <rfc3339>] [-o json\|jsonl]` — no flags: newest sample; `-f`: live; `--since`: min/avg/max, trend, pauses, resizes over a range (kept 7 days) |
 | Wait for state | `tektona sandbox wait <id> [--state running] [--timeout 10m]` |
 | Pause | `tektona sandbox pause <id> [--mode hibernate\|suspend]` |
 | Resume | `tektona sandbox resume <id>` |
@@ -193,6 +195,53 @@ tektona project lifecycle-defaults <project> --auto-delete inherit     # clear o
 `tektona ssh`, a preview URL, or an agent request — the access resumes it and then
 serves the request. Expect a few seconds' extra latency on first contact with a
 paused sandbox (a warm hibernate resume is typically sub-second).
+
+## Usage: CPU, memory, disk and spikes
+
+`tektona sandbox stats <id>` reads the use that the platform records. The
+platform stores a sample every 3 s and keeps it for 7 days.
+
+```sh
+tektona sandbox stats "$ID"                  # the newest sample (last sample when paused)
+tektona sandbox stats "$ID" -f -o jsonl      # live, one JSON line per sample
+tektona sandbox stats "$ID" --since 6h       # MIN / AVG / MAX, trend, pauses, resizes
+```
+
+How to read it:
+
+- Percentages are of what the guest can use, not of the size that the sandbox
+  asks for: a 2 GiB sandbox shows about 1.9 GiB. The guest kernel and the file
+  system keep the rest.
+- MAX is the highest single sample. AVG and MIN are step averages, so a short
+  spike shows only in MAX.
+- The trend line scales from MIN to MAX. It shows the shape, not the level: a
+  flat line can be 5 % or 100 %. Read the numbers.
+- A gap in the trend line is a pause. The pauses and resizes are listed below
+  the table.
+
+Find and explain a spike:
+
+```sh
+# 1. When was the peak? (cpu_used_percent_max, mem_used_bytes_max, disk_used_bytes_max)
+tektona sandbox stats "$ID" --since 24h -o json \
+  | jq -r '.samples | max_by(.cpu_used_percent_max // 0) | "\(.sampled_at) \(.cpu_used_percent_max)%"'
+
+# 2. Zoom in: a range of a few minutes has a step of 3 s, one sample per point
+tektona sandbox stats "$ID" --start 2026-11-18T08:03:00Z --end 2026-11-18T08:06:00Z
+
+# 3. Match the time against what ran
+tektona sandbox process ls "$ID"
+tektona sandbox process logs "$ID" <ref> -n 200
+
+# 4. While it happens: the top processes now
+tektona ssh "$ID" -- ps -eo pid,comm,%cpu,rss --sort=-%cpu | head
+tektona ssh "$ID" -- journalctl -k --since -1h | grep -i 'out of memory'   # OOM kills
+```
+
+To catch the next spike, follow and filter:
+`tektona sandbox stats "$ID" -f -o jsonl | jq -c 'select(.cpu_used_percent > 90)'`.
+A sandbox that is always near MAX needs more resources: see `tektona sandbox
+resize` and `tektona sandbox limits`.
 
 ## Ownership and visibility
 

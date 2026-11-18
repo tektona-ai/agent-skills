@@ -1,6 +1,6 @@
 ---
 name: tektona-cli
-description: Use when the user drives Tektona from a shell, or runs `tektona` / `tektonactl`. Covers remote sandboxes (create, SSH, VNC, preview URLs, file copy, fork), sandbox templates (build from an image, build steps, tags, versions, org templates, build logs), processes inside a sandbox (background servers, logs, autostart), sandbox lifecycle (auto-pause, auto-delete), sharing and ownership, orgs, projects and roles, and credentials injected at the egress boundary (secrets, git credentials, egress network policy and proxy profiles). For Tektona from TypeScript or JavaScript code, use the `tektona-typescript-sdk` skill instead.
+description: Use when the user drives Tektona from a shell, or runs `tektona` / `tektonactl`. Covers remote sandboxes (create, SSH, VNC, preview URLs, file copy, fork), sandbox templates (build from an image, build steps, tags, versions, org templates, build logs), processes inside a sandbox (background servers, logs, autostart), sandbox lifecycle (auto-pause, auto-delete), CPU, memory and disk use and spikes (`tektona sandbox stats`), sharing and ownership, orgs, projects and roles, and credentials injected at the egress boundary (secrets, git credentials, egress network policy and proxy profiles). For Tektona from TypeScript or JavaScript code, use the `tektona-typescript-sdk` skill instead.
 ---
 
 # Tektona CLI
@@ -18,7 +18,7 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 |---|---|
 | Install, authenticate, set org/project context, pass the context to SDK code (`tektona env`), manage orgs, projects, roles | [references/setup.md](references/setup.md) |
 | Pick a template, build one from an image or a manifest, share with the org, tags, versions, build logs | [references/templates.md](references/templates.md) |
-| Create, wait, desktop/VNC, screenshot, fork, tags, pause/resume, lifecycle, sharing, ownership | [references/sandboxes.md](references/sandboxes.md) |
+| Create, wait, desktop/VNC, screenshot, fork, tags, pause/resume, lifecycle, sharing, ownership, CPU/memory/disk use and spikes | [references/sandboxes.md](references/sandboxes.md) |
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository and a git credential | [references/git.md](references/git.md) |
 | Secrets, egress network policy (the gate), egress proxy profiles (the treatment), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
