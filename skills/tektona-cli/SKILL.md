@@ -22,6 +22,7 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository and a git credential | [references/git.md](references/git.md) |
 | Secrets, egress network policy (the gate), egress proxy profiles (the treatment), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
+| Manage your project with checked-in configs (Tektona as code): write, seal, plan, apply and export YAML manifests with `tektona manifest` | [references/egress-and-secrets.md#manifests-as-code](references/egress-and-secrets.md#manifests-as-code) |
 
 Read the reference for the task before you run commands that are not shown
 here. Every command takes `-o json` for machine-readable output and `--help`.
@@ -41,7 +42,7 @@ tektona sandbox delete "$ID" -y
 
 ## Secrets where possible, everything else in ENV
 
-> **Anything sensitive → a `tektona secret` + an egress-proxy rule.
+> **Anything sensitive → a `tektona secret` + an egress proxy profile rule.
 > Everything else → `--env KEY=VAL`.**
 
 An `--env` value is **visible inside the sandbox**, so agent code can read and
@@ -53,8 +54,8 @@ use:
 ```sh
 # SECRET — never enters the sandbox; injected at the egress boundary
 tektona secret set anthropic <<<"$ANTHROPIC_API_KEY"     # value read from stdin
-tektona egress-proxy apply team-defaults --scope project --default
-tektona egress-proxy rule add team-defaults \
+tektona egress-proxy-profile create team-defaults --default   # the project default profile
+tektona egress-proxy-profile rule add team-defaults \
   --host api.anthropic.com --header 'x-api-key=${secret:anthropic}'
 
 # ENV — non-secret config, visible in-box

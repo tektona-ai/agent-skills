@@ -29,7 +29,7 @@ Read this to install the CLI, authenticate, pick the org and project, or manage 
 Add `-o json` to most commands for machine-readable output. Aliases:
 `sandbox` → `s`, `org` → `o`/`orgs`, `project` → `p`/`proj`/`projects`, `create` → `c`/`new`,
 `delete` → `rm`/`d`/`destroy`, `egress-network-policy` → `np`,
-`egress-proxy` → `egress`/`egress-proxy-profile`, `repository` → `repo`/`repos`/`repositories`, `git-credential` → `gitcred`,
+`egress-proxy-profile` → `epp`/`egress-proxy`/`egress-profile`, `repository` → `repo`/`repos`/`repositories`, `git-credential` → `gitcred`,
 `screenshot` → `ss`, `revoke-preview` → `rp`, `process` → `proc`/`ps`/`p`.
 `ls`/`list` are interchangeable.
 

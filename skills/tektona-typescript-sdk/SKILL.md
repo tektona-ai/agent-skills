@@ -17,7 +17,7 @@ needs a `process` shim as well as `fetch`.
 The package is alpha. The API can change before `1.0`.
 
 **RELATED SKILLS:** Use `tektona-cli` for shell work — one-off sandbox
-management, `tektona ssh`, file copy, and the egress-proxy commands the SDK does
+management, `tektona ssh`, file copy, and the egress-proxy-profile commands the SDK does
 not wrap yet. Use `tektonactl` for computer use *inside* a sandbox.
 
 ## Secrets where possible, everything else in env
@@ -25,7 +25,7 @@ not wrap yet. Use `tektonactl` for computer use *inside* a sandbox.
 **This is the most important rule when you wire up a sandbox. Read it before you
 reach for `env`.**
 
-> **Anything sensitive → a secret + an egress-proxy rule.
+> **Anything sensitive → a secret + an egress proxy profile rule.
 > Everything else → `env` in the create body.**
 
 An `env` value is **visible inside the sandbox**, so agent code can read and leak
@@ -49,8 +49,8 @@ await tek.secret.create({
 
 // The PROFILE that carries the injection rule is NOT in the SDK facade yet.
 // Create it once with the CLI — see "Gaps" below.
-// tektona egress-proxy apply team-defaults --scope project
-// tektona egress-proxy rule add team-defaults \
+// tektona egress-proxy-profile create team-defaults --default
+// tektona egress-proxy-profile rule add team-defaults \
 //   --host api.anthropic.com --header 'x-api-key=${secret:anthropic}'
 
 const sandbox = await tek.sandbox.create({
@@ -64,8 +64,7 @@ const sandbox = await tek.sandbox.create({
 
 **A secret alone injects nothing.** The rule lives on a *profile*, and a sandbox
 only gets a profile's rules when it names one in `egress_proxy_profile` at create
-time, or when that profile is the project default (`--default` on
-`egress-proxy apply`). Skip both and the request leaves unauthenticated, with the
+time, or when that profile is the project default (`tektona egress-proxy-profile create --default`). Skip both and the request leaves unauthenticated, with the
 key neither in the box nor on the wire.
 
 Two controls shape outbound traffic, and they are independent. The **gate**
@@ -677,8 +676,8 @@ method**:
 
 | Missing | Use instead |
 |---|---|
-| Egress proxy profiles and inject rules (`tek.egressProxyProfile` is an empty stub) | The `tektona egress-proxy` CLI commands, or `generated.createOrgProjectEgressProxyProfile` / `addOrgProjectEgressProxyProfileRule` |
-| Attaching or detaching a profile on a **running** sandbox | CLI only — `tektona sandbox egress-proxy set/unset`. Not in `generated` either. Name the profile at create time instead |
+| Egress proxy profiles and inject rules (`tek.egressProxyProfile` is an empty stub) | The `tektona egress-proxy-profile` CLI commands, or `generated.createOrgProjectEgressProxyProfile` / `addOrgProjectEgressProxyProfileRule` |
+| Attaching or detaching a profile on a **running** sandbox | CLI only — `tektona sandbox egress-proxy-profile set/unset`. Not in `generated` either. Name the profile at create time instead |
 | Hard reset | `generated.resetSandbox` |
 | Sandbox visibility (public / private) | `public: true` at create time, or `generated.setSandboxVisibility` |
 | Project lifecycle defaults | `generated.getProjectLifecycleDefaults` / `updateProjectLifecycleDefaults` |
