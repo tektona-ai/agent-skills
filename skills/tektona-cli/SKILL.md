@@ -22,7 +22,7 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository and a git credential | [references/git.md](references/git.md) |
 | Secrets, egress network policy (the gate), egress proxy profiles (the treatment), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
-| Manage your project with checked-in configs (Tektona as code): write, seal, plan, apply and export YAML manifests with `tektona manifest` | [references/egress-and-secrets.md#manifests-as-code](references/egress-and-secrets.md#manifests-as-code) |
+| Manage your project with checked-in configs (Tektona as code): create a sealed secret file (`manifest init secret`), change its value (`manifest seal <file>`), plan, apply and export YAML manifests with `tektona manifest` | [references/egress-and-secrets.md#manifests-as-code](references/egress-and-secrets.md#manifests-as-code) |
 
 Read the reference for the task before you run commands that are not shown
 here. Every command takes `-o json` for machine-readable output and `--help`.

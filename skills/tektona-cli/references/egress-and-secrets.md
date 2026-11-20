@@ -281,25 +281,39 @@ Manage your project with checked-in configs: keep egress proxy profiles, egress
 network policies and sealed secrets in YAML in git. Apply the files with
 `tektona manifest apply`. Write live state to files with `tektona manifest export`.
 Write commented starter files with `tektona manifest init`. Keep secrets in git as
-sealed `Secret` documents with `tektona manifest seal`.
+sealed `Secret` documents. Aliases: `i` for `init`, `import` for `apply`, `ex` for `export`.
 
 ```sh
 tektona manifest init egress-proxy-profile models         # ./models.egress-proxy-profile.tektona.yaml; short: tektona manifest i epp|enp <name>; no login
 tektona manifest export --scope project --dir egress/     # one file per resource: egress-proxy-profile.<scope>.<name>.yaml
 tektona manifest apply -f egress/ --dry-run            # plan: create/update/delete/unchanged per resource, and each rule change
 tektona manifest apply -f egress/ [--prune]            # --prune deletes what the files do not name (see below)
-printf %s "$VALUE" | tektona manifest seal payments/stripe [--scope org|project|personal] [--type aws --access-key-id AKIA…] >> secrets.tektona.yaml
-tektona manifest init secret payments/stripe [--scope …] [--type generic|aws]   # starter file; short: sec
+```
+
+Secrets in a manifest:
+
+```sh
+# Create: seal a value from stdin into a new document (./payments-stripe.secret.tektona.yaml)
+printf %s "$VALUE" | tektona manifest init secret payments/stripe --no-input [--scope org|project|personal] [--type aws --access-key-id AKIA…]
+# Create into a shared file: the path - prints the document, >> appends it
+printf %s "$VALUE" | tektona manifest init secret deploy/token --no-input --scope org - >> secrets.tektona.yaml
+# Change the value of a document in a file; the name is optional when the file holds one Secret
+printf %s "$VALUE" | tektona manifest seal secrets.tektona.yaml payments/stripe --no-input [--scope …] [--access-key-id AKIA…]
+git diff
+tektona manifest apply -f secrets.tektona.yaml
 ```
 
 A `Secret` document is `kind: Secret`, `metadata` (`name` = the secret key with `/` folders,
 `scope` = `org`, `project` or `personal`) and `spec` (`type: generic` with block
 `generic.sealedValue`, or `type: aws` with block `aws.accessKeyId` and `aws.sealedValue`).
-`seal` reads the value from stdin and prints one complete document; the sealed value is safe in git.
-On a terminal, `seal` and `init` show a form for missing fields; in scripts pass every
-argument and flag, or use `--no-input`. The `init secret` form takes an optional value and
-seals it into the file. Without a value, the file holds a placeholder: run the printed
-`tektona manifest seal … > <path>` before `apply`.
+The sealed value is safe in git. `init secret` refuses an existing file without `--force`.
+Empty stdin writes a placeholder: run `tektona manifest seal <file>` before `apply`.
+`seal <file> [name]` keeps the name, scope, type and access key id of the document and
+replaces only `sealedValue`; comments and the other documents stay. Never use `seal` to
+create a document: a name that is not in the file is an error. `--scope` picks between two
+documents with the same name. `--access-key-id` changes the key id of an `aws` secret with the value.
+On a terminal, `init` shows a form and `seal` a picker and a hidden prompt. Agents: pass every
+argument and flag, and use `--no-input`.
 Apply plans secrets on the server: `create`, `update`, `unchanged`, `refused` (the stored
 value is newer; `--allow-rollback` stores it) or `skipped` (a personal document that does not
 open for you: another user's, or yours after a change).
