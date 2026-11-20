@@ -30,7 +30,7 @@ here. Every command takes `-o json` for machine-readable output and `--help`.
 ## Quick start
 
 ```sh
-tektona api-key set <KEY>                 # or TEKTONA_API_KEY
+tektona api-key set < key.txt            # or TEKTONA_API_KEY; never the key in an argument
 tektona ctx set <org>/<project>           # or TEKTONA_ORG / TEKTONA_PROJECT
 ID=$(tektona sandbox create tektona/desktop -o json | jq -r .id)   # waits until running
 tektona ssh "$ID" -- uname -a             # one-shot command

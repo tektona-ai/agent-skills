@@ -29,7 +29,7 @@ a treatment that injects your key there.
 
 | Task | Command |
 |---|---|
-| Show egress network policies | `tektona egress-network-policy ls` (alias `np`) |
+| Show egress network policies | `tektona egress-network-policy ls` (alias `np`). The CLI cannot create or edit a policy: write a manifest and `tektona manifest apply` it (see [Manifests as code](#manifests-as-code)) |
 | Inspect a egress network policy | `tektona egress-network-policy info <name>` |
 | Default egress network policy | `tektona egress-network-policy default --set <name>` |
 | Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org]` (creates, or updates the value in place) |
@@ -294,11 +294,11 @@ Secrets in a manifest:
 
 ```sh
 # Create: seal a value from stdin into a new document (./payments-stripe.secret.tektona.yaml)
-printf %s "$VALUE" | tektona manifest init secret payments/stripe --no-input [--scope org|project|personal] [--type aws --access-key-id AKIA…]
+printf %s "$VALUE" | tektona manifest init secret payments/stripe --no-input [--scope org|project|personal] [--type aws --aws-access-key-id AKIA…]
 # Create into a shared file: the path - prints the document, >> appends it
 printf %s "$VALUE" | tektona manifest init secret deploy/token --no-input --scope org - >> secrets.tektona.yaml
 # Change the value of a document in a file; the name is optional when the file holds one Secret
-printf %s "$VALUE" | tektona manifest seal secrets.tektona.yaml payments/stripe --no-input [--scope …] [--access-key-id AKIA…]
+printf %s "$VALUE" | tektona manifest seal secrets.tektona.yaml payments/stripe --no-input [--scope …] [--aws-access-key-id AKIA…]
 git diff
 tektona manifest apply -f secrets.tektona.yaml
 ```
@@ -308,19 +308,35 @@ A `Secret` document is `kind: Secret`, `metadata` (`name` = the secret key with 
 `generic.sealedValue`, or `type: aws` with block `aws.accessKeyId` and `aws.sealedValue`).
 The sealed value is safe in git. `init secret` refuses an existing file without `--force`.
 Empty stdin writes a placeholder: run `tektona manifest seal <file>` before `apply`.
+Sealing needs an API key. `init secret` and `seal` seal the value with the sealing key of the
+active org (an `org` document) or the active project (a `project` or `personal` document).
+`--org` and `--project` pick another org or project. Seal for the org and project that apply
+the file. An org or project document sealed for another one stops apply. A personal one is skipped.
+The path `-` prints a document that starts with `---`, so `>> file` keeps the file a valid
+multi-document YAML file.
+`apply` refuses the placeholder `sealedValue: REPLACE_WITH_THE_SEALED_VALUE` (and an empty
+`sealedValue`) and stops the run before any change.
 `seal <file> [name]` keeps the name, scope, type and access key id of the document and
 replaces only `sealedValue`; comments and the other documents stay. Never use `seal` to
 create a document: a name that is not in the file is an error. `--scope` picks between two
-documents with the same name. `--access-key-id` changes the key id of an `aws` secret with the value.
+documents with the same name. `--aws-access-key-id` changes the key id of an `aws` secret with the value.
 On a terminal, `init` shows a form and `seal` a picker and a hidden prompt. Agents: pass every
 argument and flag, and use `--no-input`.
 Apply plans secrets on the server: `create`, `update`, `unchanged`, `refused` (the stored
 value is newer; `--allow-rollback` stores it) or `skipped` (a personal document that does not
 open for you: another user's, or yours after a change).
 An org or project document that does not open (renamed, wrong scope, retired key) stops apply before any change.
+`apply` leaves a document with the same seal time as the stored value alone (`unchanged`), so
+apply a whole file again after you change one document.
+Use one source for each key: `secret set` or a manifest, not both. `secret set` gives the stored
+value a new seal time, so the next `apply` of the older document reports `refused`.
 `--prune` deletes generic and aws secrets that no document names, never one with a document,
 and personal secrets only with `--include-personal`. With `--include-personal`, a skipped
 personal document is an error: apply your own files only. `export` does not write secrets.
+**One org document makes `--prune` act on the whole org.** An org `Secret` document makes it
+delete every generic and aws org secret that the input does not name. An org profile or policy
+document does the same for the org profiles or policies. Other projects use them too. Keep the
+org documents in one file or directory, and prune them only from there.
 
 `-f` takes a file, a directory (recursive) or `-` for stdin. Each document has
 `apiVersion: tektona.ai/v1`, `kind` (`EgressProxyProfile` or `EgressNetworkPolicy`),
@@ -336,7 +352,27 @@ An empty or missing list removes the live entries. A dry run lists them.
 `apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
 Before you use `--prune`, check this list:
 - Run `--dry-run` first and read every `delete` row and every `!` line.
+- On a terminal, a prune that deletes prints the plan and asks (default No). Without a terminal,
+  or with `--no-input`, the run stops before any change unless you pass `--yes` (`-y`).
 - `-f` can repeat. Name every file that holds a resource you keep.
 - `--prune` is an error after a skipped symlinked directory or a skipped template over 1 MiB.
 - A document is at most 1 MiB, and an input is at most 8 MiB.
 - `apply` refuses aliases, merge keys and null keys.
+
+### Apply manifests in CI
+
+```sh
+# TEKTONA_API_KEY comes from the CI secret store. TEKTONA_ORG and TEKTONA_PROJECT
+# (or --org and --project) pick the target.
+export TEKTONA_ORG=acme-corp TEKTONA_PROJECT=backend
+tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml --dry-run
+tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml
+```
+
+- Name each file or directory with `-f`. Do not use `-f .`: it reads every YAML file of the
+  repository, and a file that is not a manifest (a CI config, for example) stops the run.
+- Run `--dry-run` first, and stop the job when the plan is wrong.
+- Pass `--prune --yes` only when a person reviewed the dry run of that prune. Without `--yes`,
+  a prune that deletes stops the whole run in CI, with no change.
+- The key needs project admin for project documents and profiles, writer for personal
+  documents, and org Owner or Admin for org documents and org profiles.

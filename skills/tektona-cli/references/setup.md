@@ -45,11 +45,13 @@ Check it works: `tektona version`.
 ## Authenticate
 
 ```sh
-tektona api-key set <KEY>      # writes ~/.config/tektona/api_key
+tektona api-key set < key.txt  # writes ~/.config/tektona/api_key
+tektona api-key set            # on a terminal: a hidden prompt
 tektona api-key show
 ```
 
-Override per-invocation with `--api-key` or `TEKTONA_API_KEY`. Override the
+Do not put the key in an argument: it stays in the shell history and in the
+process list. Override per-invocation with `--api-key` or `TEKTONA_API_KEY`. Override the
 API URL with `--api-url` or `TEKTONA_API_URL`.
 
 `tektona login` sets the API URL, key, and default org/project in one pass, but
