@@ -285,7 +285,7 @@ sealed `Secret` documents. Aliases: `i` for `init`, `import` for `apply`, `ex` f
 
 ```sh
 tektona manifest init egress-proxy-profile models         # ./models.egress-proxy-profile.tektona.yaml; short: tektona manifest i epp|enp <name>; no login
-tektona manifest export --scope project --dir egress/     # one file per resource: egress-proxy-profile.<scope>.<name>.yaml
+tektona manifest export --scope project --dir egress/     # one file per resource: <name>.<scope>.egress-proxy-profile.yaml
 tektona manifest apply -f egress/ --dry-run            # plan: create/update/delete/unchanged per resource, and each rule change
 tektona manifest apply -f egress/ [--prune]            # --prune deletes what the files do not name (see below)
 ```
@@ -350,10 +350,11 @@ A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `ye
 Write ports as plain decimal numbers. A null list item and a tag other than `!!str` are errors.
 An empty or missing list removes the live entries. A dry run lists them.
 `apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
+Before any create, update or delete, `apply` prints the plan and asks (default No). Without a
+terminal, or with `--no-input`, the run stops before any change unless you pass `--yes` (`-y`).
+A plan without a change does not ask.
 Before you use `--prune`, check this list:
 - Run `--dry-run` first and read every `delete` row and every `!` line.
-- On a terminal, a prune that deletes prints the plan and asks (default No). Without a terminal,
-  or with `--no-input`, the run stops before any change unless you pass `--yes` (`-y`).
 - `-f` can repeat. Name every file that holds a resource you keep.
 - `--prune` is an error after a skipped symlinked directory or a skipped template over 1 MiB.
 - A document is at most 1 MiB, and an input is at most 8 MiB.
@@ -366,13 +367,13 @@ Before you use `--prune`, check this list:
 # (or --org and --project) pick the target.
 export TEKTONA_ORG=acme-corp TEKTONA_PROJECT=backend
 tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml --dry-run
-tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml
+tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml --yes
 ```
 
 - Name each file or directory with `-f`. Do not use `-f .`: it reads every YAML file of the
   repository, and a file that is not a manifest (a CI config, for example) stops the run.
-- Run `--dry-run` first, and stop the job when the plan is wrong.
-- Pass `--prune --yes` only when a person reviewed the dry run of that prune. Without `--yes`,
-  a prune that deletes stops the whole run in CI, with no change.
+- Run `--dry-run` first, and stop the job when the plan is wrong. Without `--yes`, a plan with a
+  change stops the whole run in CI, with no change.
+- Add `--prune` only when a person reviewed the dry run of that prune.
 - The key needs project admin for project documents and profiles, writer for personal
   documents, and org Owner or Admin for org documents and org profiles.
