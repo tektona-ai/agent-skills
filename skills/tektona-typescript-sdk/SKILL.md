@@ -49,7 +49,7 @@ await tek.secret.create({
 
 // The PROFILE that carries the injection rule is NOT in the SDK facade yet.
 // Create it once with the CLI — see "Gaps" below.
-// tektona egress-proxy-profile create team-defaults --default
+// tektona egress-proxy-profile create team-defaults
 // tektona egress-proxy-profile rule add team-defaults \
 //   --host api.anthropic.com --header 'x-api-key=${secret:anthropic}'
 
@@ -64,8 +64,9 @@ const sandbox = await tek.sandbox.create({
 
 **A secret alone injects nothing.** The rule lives on a *profile*, and a sandbox
 only gets a profile's rules when it names one in `egress_proxy_profile` at create
-time, or when that profile is the project default (`tektona egress-proxy-profile create --default`). Skip both and the request leaves unauthenticated, with the
-key neither in the box nor on the wire.
+time, or when that profile is the project default or the org default
+(`tektona egress-proxy-profile default --set <profile>`). Skip both and the
+request leaves unauthenticated, with the key neither in the box nor on the wire.
 
 Two controls shape outbound traffic, and they are independent. The **gate**
 (`egress_network_policy`) decides which hosts a sandbox may reach at all. The
@@ -168,7 +169,7 @@ Three asymmetries bite:
 | Lifecycle config | `sandbox.getLifecycleConfig()` / `sandbox.updateLifecycleConfig({ auto_pause_after: '15m' })` |
 | State history | `sandbox.listTransitions({ limit: 20 })` / `sandbox.listAllTransitions()` |
 | Listening ports | `sandbox.listPorts()` |
-| Effective inject rules | `sandbox.listEgressInjectionRules()` |
+| Egress proxy rules | `sandbox.listEgressProxyRules()` |
 | Share / unshare | `sandbox.share({ share_type: 'use' \| 'manage' })` / `sandbox.unshare()` |
 | Transfer ownership | `sandbox.transfer({ to: 'user@example.com', reason: 'handover' })` |
 | SSH credentials | `sandbox.ssh.access()` → `{ url, token, ssh_host, ssh_port, ssh_ports? }` |
@@ -205,7 +206,7 @@ Three asymmetries bite:
 totalCount }` — and pair with a `listAll()` async iterator that walks the pages.
 Four return a **plain array** and have no `listAll`: `tek.region.list()`,
 `sandbox.process.list()`, `sandbox.listPorts()` and
-`sandbox.listEgressInjectionRules()`. `tek.egressNetworkPolicy.listSystem()`
+`sandbox.listEgressProxyRules()`. `tek.egressNetworkPolicy.listSystem()`
 returns `{ items, system_denies }`, which is not a `Page` either. Reading
 `.items` off the array-returning ones gives `undefined`.
 

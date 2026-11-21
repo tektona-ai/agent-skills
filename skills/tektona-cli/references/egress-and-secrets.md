@@ -29,28 +29,29 @@ a treatment that injects your key there.
 
 | Task | Command |
 |---|---|
-| Show egress network policies | `tektona egress-network-policy ls` (alias `np`). The CLI cannot create or edit a policy: write a manifest and `tektona manifest apply` it (see [Manifests as code](#manifests-as-code)) |
-| Inspect a egress network policy | `tektona egress-network-policy info <name>` |
+| Show egress network policies | `tektona egress-network-policy ls [--scope project\|org\|system]` (alias `np`). One list: project, org (`org/<name>`), then system (`tektona/<name>`) policies. To create or edit a policy, use `tektona manifest apply` ([Manifests as code](#manifests-as-code)) |
+| Inspect an egress network policy | `tektona egress-network-policy info <name>` (`org/<name>`, `tektona/<name>`, `project/<name>` for the project only, or a bare name for the project, then the org) |
 | Default egress network policy | `tektona egress-network-policy default --set <name>` |
+| Default egress proxy profile | `tektona egress-proxy-profile default [--set <name>\|org/<name>\|inherit\|none] [--scope org\|project]` |
 | Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org]` (creates, or updates the value in place) |
 | Set an AWS credential (secret key via stdin) | `tektona secret set <key> --type aws --aws-access-key-id AKIA...` (both halves rotate together) |
 | Set a Basic credential (password via stdin) | `tektona secret set <key> --type basic --username <name>` (both halves rotate together) |
 | List secrets (keys only) | `tektona secret ls [folder] [--query TEXT] [--scope all\|project\|personal\|org]` (one folder level; `--query` searches every depth) |
 | Delete a secret | `tektona secret rm <full-key> [--scope ...]` |
 | List, rotate or retire sealing keys | `tektona project sealing-key ls\|rotate\|retire <keyId>` (alias `sk`; project key: project + personal secrets); `tektona org sealing-key ...` for the org key. Rotate and retire need admin |
-| List egress proxy profiles | `tektona egress-proxy-profile ls [--scope project\|org]` (alias `epp`) |
-| Show a proxy profile + rules | `tektona egress-proxy-profile show <name> [--scope project\|org]` |
-| Create a proxy profile | `tektona egress-proxy-profile create <name> [--default] [--scope project\|org]` (empty; add rules with `rule add`) |
-| Rename a proxy profile | `tektona egress-proxy-profile update <name> --display-name <text> [--scope project\|org]` |
+| List egress proxy profiles | `tektona egress-proxy-profile ls [--scope project\|org]` (alias `epp`). One list: project profiles, then org profiles (`org/<name>`). `--scope` keeps one group |
+| Show an egress proxy profile and its rules | `tektona egress-proxy-profile show <name>` (`org/<name>` for an org profile; a bare name finds the project profile first) |
+| Create an egress proxy profile | `tektona egress-proxy-profile create <name> [--scope project\|org]` (empty; add rules with `rule add`) |
+| Rename an egress proxy profile | `tektona egress-proxy-profile update <name> --display-name <text> [--scope project\|org]` |
 | Org rules (`--scope org`) | Each secret in an org rule must use `org:KEY`. The CLI and the API refuse a bare key, `shared:`, `project:` and `personal:`. |
 | Add an inject rule | `tektona egress-proxy-profile rule add <name> --host <domain> --header 'NAME=TEMPLATE' [--port <port>]... [--scope project\|org]` (default port 443) |
 | Replace an inject rule | `tektona egress-proxy-profile rule update <name> <rule-id> --host <domain> --header 'NAME=TEMPLATE' [--scope project\|org]` (same flags as `rule add`) |
 | Add a Basic auth rule from a basic secret | `tektona egress-proxy-profile rule add <name> --host <domain> --basic-secret <key> [--scope project\|org]` (combines with `--header`) |
 | Add an AWS signing rule | `tektona egress-proxy-profile rule add <name> --host <domain> --aws-region <region> --aws-service <svc> --aws-secret <key> [--scope project\|org]` (one rule per service) |
 | Remove an inject rule | `tektona egress-proxy-profile rule rm <name> <rule-id> [--scope project\|org]` (rule ids from `show`) |
-| Attach/switch a proxy profile on an existing sandbox | `tektona sandbox egress-proxy-profile set <id> <profile>` |
-| Detach a sandbox's proxy profile | `tektona sandbox egress-proxy-profile unset <id>` |
-| Delete a proxy profile | `tektona egress-proxy-profile rm <name> [--scope project\|org]` |
+| Attach or switch the egress proxy profile of a sandbox | `tektona sandbox egress-proxy-profile set <id> <profile>` |
+| Detach the egress proxy profile of a sandbox | `tektona sandbox egress-proxy-profile unset <id>` |
+| Delete an egress proxy profile | `tektona egress-proxy-profile rm <name> [--scope project\|org]` |
 
 ## Reference grammar
 
@@ -59,7 +60,7 @@ keyword** prefix, not an org or project name:
 
 - `tektona/<name>` — system (Tektona-provided). Gates have these (`tektona/dev`,
   `tektona/open`); treatments have none, so `tektona/<name>` is reported as "no
-  system proxy profile".
+  system egress proxy profiles exist".
 - `org/<name>` — the sandbox's org.
 - `project/<name>` — the sandbox's project.
 - `<name>` (bare) — **strict alias for `project/<name>`**. A bare name is always
@@ -99,12 +100,13 @@ most-specific-first, so a personal value shadows a shared one with no rule chang
 ## Treatments and their inject rules
 
 ```sh
-tektona egress-proxy-profile create team-defaults --default   # the project default profile
+tektona egress-proxy-profile create team-defaults
+tektona egress-proxy-profile default --set team-defaults   # make it the project default
 tektona egress-proxy-profile rule add team-defaults \
   --host api.anthropic.com --header 'x-api-key=${secret:anthropic}'  # inject a header
 tektona egress-proxy-profile rule add team-defaults \
   --host api.example.com   --header 'Authorization=Bearer ${secret:my-tok}'
-tektona egress-proxy-profile ls                  # NAME / PROJECT DEFAULT / RULES
+tektona egress-proxy-profile ls                  # NAME / SCOPE / DEFAULT / RULES, project first, then org
 tektona egress-proxy-profile show team-defaults  # the profile and its rules (with rule ids)
 tektona egress-proxy-profile rule rm team-defaults <rule-id>  # remove one rule (id from show)
 tektona egress-proxy-profile rm team-defaults
@@ -230,7 +232,7 @@ wrong for that endpoint.
 
 ## Attaching a treatment
 
-At create time (the project default applies automatically otherwise):
+At create time (the project default, else the org default, applies automatically otherwise):
 
 ```sh
 tektona sandbox create tektona/desktop --egress-proxy-profile team-defaults
@@ -343,11 +345,10 @@ org documents in one file or directory, and prune them only from there.
 `metadata` (`name`, `scope` as `org` or `project`) and `spec`. Keys use camelCase.
 A rule holds `domainPattern`, `pathMatch`, `ports` and a `recipe` of ops
 (target `header` with block `header`, target `basic` with block `basic`, target `aws_sigv4` with block `awsSigv4`). A rule names secrets and never holds a value.
-A profile with no `spec.default` clears the live default flag. `export --dir` does not delete old files.
-Org profiles take rules and a display name, and an org Owner or Admin manages them. They have no `spec.default`. Each secret in a rule of an org profile must use `org:KEY`. The API and `apply` refuse a bare key, `shared:`, `project:` and `personal:`.
+A profile has no `spec.default`, and `apply` refuses it. Set the default egress proxy profile with `tektona egress-proxy-profile default --set`. `export --dir` does not delete old files.
+Org profiles take rules and a display name, and an org Owner or Admin manages them. Each secret in a rule of an org profile must use `org:KEY`. The API and `apply` refuse a bare key, `shared:`, `project:` and `personal:`.
 Without `--prune`, `apply` never deletes a profile or a policy. It makes the rules of a named profile match the file, so it can delete or replace a rule. With `--prune`, `apply` also deletes the resources the files do not name. Prune detaches a profile from every sandbox that uses it, so those sandboxes lose credential injection. Prune blocks all egress of every sandbox that uses a pruned policy.
-A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. Only `spec.default` is a boolean. It takes `true`, `false` and the YAML 1.1 words `yes`, `no`, `on`, `off`, `y` and `n`. A quoted `'true'` is an error.
-Write ports as plain decimal numbers. A null list item and a tag other than `!!str` are errors.
+A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. Write ports as plain decimal numbers. A null list item and a tag other than `!!str` are errors.
 An empty or missing list removes the live entries. A dry run lists them.
 `apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
 Before any create, update or delete, `apply` prints the plan and asks (default No). Without a

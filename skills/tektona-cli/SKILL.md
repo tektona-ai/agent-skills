@@ -54,7 +54,8 @@ use:
 ```sh
 # SECRET — never enters the sandbox; injected at the egress boundary
 tektona secret set anthropic <<<"$ANTHROPIC_API_KEY"     # value read from stdin
-tektona egress-proxy-profile create team-defaults --default   # the project default profile
+tektona egress-proxy-profile create team-defaults
+tektona egress-proxy-profile default --set team-defaults   # make it the project default
 tektona egress-proxy-profile rule add team-defaults \
   --host api.anthropic.com --header 'x-api-key=${secret:anthropic}'
 
