@@ -29,6 +29,7 @@ egress gateway injects it.
 | Add an entry or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
 | Replace a policy | `tektona egress-policy update <name> -f <file>` or `tektona egress-policy apply [<name>] -f <file> --yes` |
 | Delete a policy | `tektona egress-policy rm <name>` (refused while a sandbox holds it, a list names it, or a policy extends it) |
+| See, compare and roll back revisions | `tektona egress-policy history <name>`; `diff <name> [--from <n>] [--to <n>]` (default: the last change); `rollback <name> --to-revision <n>` (saves the old content as a new revision, after the checks at save) |
 | Read the egress settings | `tektona project egress get` / `tektona org egress get` |
 | Change a list | `tektona project egress add\|rm policies.optional <policy>...`, `set policies.default <policy>...`, `unset <key>` |
 | Other settings keys | `deny` (`set deny -f <yaml list>`), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts`; project also `policies.admins` |
@@ -283,6 +284,7 @@ sealed `Secret` documents. Aliases: `i` for `init`, `import` for `apply`, `ex` f
 ```sh
 tektona manifest init egress-policy dev                    # ./dev.egress-policy.tektona.yaml; short: tektona manifest i ep <name>; no login
 tektona manifest export --scope all --dir egress/          # egress/<scope>/<name>.egress-policy.yaml, one directory per scope
+tektona manifest apply -f egress/personal/ --scope personal   # your own personal policies; export --scope personal writes them
 tektona manifest apply -f egress/project/ --scope project --dry-run   # plan: create/update/delete/unchanged per resource
 tektona manifest apply -f egress/org/ --scope org [--prune]           # --prune deletes what the files do not name (see below)
 ```
