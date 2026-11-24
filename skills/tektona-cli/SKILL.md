@@ -89,6 +89,9 @@ Secret folders, AWS, policy files, TLS trust and a rule that does not fire:
 - **Check the egress policies before you expect egress.** A sandbox reaches
   only what its policies allow. Pass `--egress-policy tektona/open` at create
   when a list names it, or find a policy with `tektona egress-policy ls`.
+  `tektona/open` reaches every public host, so code in the sandbox can send
+  data anywhere. `tektona sandbox egress test <sandbox> <url>` shows why a
+  request is refused.
 - **Address a live sandbox by name or its full 26-character ULID.** A name needs the current org and project. Use the ID for a broken or deleted sandbox. A prefix is rejected.
 - **`sandbox ls` shows only your own sandboxes.** Add `--scope all` before you
   conclude that a sandbox is gone.

@@ -702,6 +702,8 @@ detail rather than a typed `TektonaError`.
   what its policies allow. Pass `egress_policies: ['tektona/open']` at create
   when a list of the egress settings names it, or list the project's policies
   with `tek.egressPolicy.list()` to find one that allows what you need.
+  `tektona/open` reaches every public host, so code in the sandbox can send
+  data anywhere.
 - **Address a sandbox by its full 26-character ULID.** A prefix is rejected.
 - **A `Sandbox` is a snapshot.** Re-`get` it when the state matters.
 - **Resume before you re-attach.** Only `process.run` / `process.start` wake a

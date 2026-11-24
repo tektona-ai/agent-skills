@@ -68,7 +68,9 @@ limit is refused, not reduced. A new request needs at least 10 GiB of disk.
 tektona sandbox create tektona/desktop --cpu 4 --memory 4 --ssh
 ```
 Use `--egress-policy tektona/open` (repeatable; adds to the default policies) if
-you need unrestricted egress and a list of the egress settings names it.
+you need unrestricted egress and a list of the egress settings names it. The
+sandbox then reaches every public host on every protocol and port, so code in
+it can send data anywhere.
 
 **Spin up a desktop sandbox and open it in the browser:**
 ```sh

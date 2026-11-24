@@ -34,6 +34,9 @@ egress gateway injects it.
 | Other settings keys | `deny` (`set deny -f <yaml list>`), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts`; project also `policies.admins` |
 | Policies of a sandbox | `tektona sandbox egress ls <sandbox>` |
 | Attach / detach on a sandbox | `tektona sandbox egress attach\|detach <sandbox> <policy>...` (applies in about 5 s) |
+| Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns] [--host <host>]`; without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
+| Test one request | `tektona sandbox egress test [<sandbox>] <url> [--method M] [--header 'N: v']`, or `git fetch\|push\|delete <host/owner/name> [<ref>]`, or `tcp\|udp <host>:<port>`; `--with`/`--without <policy>` for the test only. Sends no traffic |
+| Check a file before the save | `tektona egress-policy test -f <file> [<request>] [--project <p>]` |
 | Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`); `rm --upgrade-set` removes the upgrade mark |
 | Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org] [--projects all\|<p,...>]` |
 | Set an AWS credential (secret key via stdin) | `tektona secret set <key> --type aws --aws-access-key-id AKIA...` (both halves rotate together) |
@@ -49,7 +52,8 @@ longer exist. They fail and name the replacement.
 
 A reference is a bare `<name>` (the project policy, then the org policy),
 `project/<name>`, `org/<name>` or `tektona/<name>` (built-in: `tektona/dev`,
-`tektona/open`).
+`tektona/open`). `tektona/open` reaches every public host on every protocol and
+port, so code in the sandbox can send data anywhere.
 
 ## A policy file
 
@@ -103,7 +107,7 @@ The `always` policies, plus the `default` policies (unless
 
 ```sh
 tektona sandbox create go-dev                                   # always + default
-tektona sandbox create go-dev --egress-policy tektona/open      # + tektona/open
+tektona sandbox create go-dev --egress-policy tektona/open      # + tektona/open (every public host)
 tektona sandbox create go-dev --no-default-egress-policies --egress-policy jira
 tektona sandbox create go-dev --git-repository app --git-repository docs=fetch
 ```
@@ -191,7 +195,7 @@ An `inject` rule with `awsSigv4` in a policy file (no CLI flag writes it):
           - awsSigv4: { secret: aws-logs, region: eu-central-1, service: es }
 ```
 
-`--aws-service` is the AWS service name in the signing scope: `es` for
+`service` is the AWS service name in the signing scope: `es` for
 OpenSearch, or `s3`, `dynamodb`, `sqs`, `sts`, `bedrock`. It is not decoration —
 the service string is an input to the derived signing key, so a wrong one
 produces `SignatureDoesNotMatch`, and it cannot be guessed from the hostname
@@ -263,7 +267,8 @@ tektona ssh <id> -- tektonactl ca cert            # print the live CA, then impo
 
 ## Proving a rule works
 
-Call an endpoint that **requires** auth, and send a deliberately wrong key. It
+First run `tektona sandbox egress test <sandbox> <request>`: it shows each step
+of the gateway for that request and sends no traffic. Then call an endpoint that **requires** auth, and send a deliberately wrong key. It
 succeeds from the sandbox and fails from your laptop. An unauthenticated endpoint
 answers 200 either way, so it proves nothing.
 
@@ -341,7 +346,7 @@ Without `--prune`, `apply` never deletes a policy, and an update replaces the wh
 With `--prune`, `apply` also deletes the resources the files do not name. The API refuses to
 delete a policy that a sandbox holds, that a list names, or that another policy extends.
 A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. A null list item and a tag other than `!!str` are errors.
-An empty or missing list removes the live entries. A dry run lists them.
+An update replaces the whole policy with the document, so an entry that the file leaves out goes away. The plan shows one row per resource.
 `apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
 Before any create, update or delete, `apply` prints the plan and asks (default No). Without a
 terminal, or with `--no-input`, the run stops before any change unless you pass `--yes` (`-y`).
