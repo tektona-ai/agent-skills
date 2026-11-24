@@ -22,7 +22,7 @@ egress gateway injects it.
 
 | Task | Command |
 |---|---|
-| List policies | `tektona egress-policy ls [--scope project\|org\|tektona]`. Project, then org (`org/<name>`), then built-in (`tektona/<name>`). `ATTACH` = the list (`always`, `default`, `optional`, `admins` = no list) |
+| List policies | `tektona egress-policy ls [--scope project\|org\|system]`. Project, then org (`org/<name>`), then built-in (`tektona/<name>`). `ATTACH` = the list (`always`, `default`, `optional`, `admins` = no list) |
 | Print a policy file | `tektona egress-policy get <name>` (`-o json` for the API form, with `conversion_note`) |
 | Create from a file | `tektona egress-policy create [<name>\|org/<name>] -f dev.yaml [--attach always\|default\|optional]` |
 | Create from flags | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
