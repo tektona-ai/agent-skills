@@ -5,8 +5,8 @@ Skills](https://agentskills.io)–compatible agents) how to drive
 [Tektona](https://tektona.ai):
 
 - **`tektona-cli`** — install, auth, sandbox lifecycle, SSH/VNC/preview,
-  env vars, secrets, egress network policy, and egress proxy profiles
-  (inject credentials at the egress boundary, never into the sandbox).
+  env vars, secrets, and egress policies (inject credentials at the egress
+  boundary, never into the sandbox).
 - **`tektonactl`** — the in-sandbox control tool: computer use (mouse,
   keyboard, screenshots, clipboard), named PTY sessions, and printing the
   egress CA (`tektonactl ca cert`).

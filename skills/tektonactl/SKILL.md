@@ -16,8 +16,7 @@ tektona ssh <sandbox-id> -- tektonactl <command> [args]
 
 **RELATED SKILLS:** Use `tektona-cli` for getting into the sandbox in the
 first place — installing the CLI, authenticating, creating sandboxes,
-SSH/VNC, preview URLs, env vars, secrets, and egress network policy /
-egress proxy profiles. Use `tektona-typescript-sdk` to do the same from
+SSH/VNC, preview URLs, env vars, secrets, and egress policies. Use `tektona-typescript-sdk` to do the same from
 TypeScript.
 
 ## When to use
@@ -125,7 +124,7 @@ id of the sandbox it forked from. The old names `get` and `show` do not work.
 
 ## Injected secrets are NOT visible in the sandbox
 
-Credentials Tektona injects (API keys, tokens — see the egress proxy profile /
+Credentials Tektona injects (API keys, tokens — see the egress policy /
 secrets flow in the `tektona-cli` skill) are attached to outbound requests **at
 the egress boundary, outside the sandbox**. They are *not* present in the box:
 not in the environment, not on disk, not readable by anything you run via
@@ -137,7 +136,7 @@ design. (Non-secret config passed with `tektona sandbox create --env KEY=VAL`
 
 ## `tektonactl ca cert` — egress CA for tools with their own trust store
 
-When an egress proxy profile injects into a host, the proxy terminates TLS for
+When an egress policy injects into a host, the proxy terminates TLS for
 that host, so the sandbox must trust Tektona's egress CA. Tektona stages this
 automatically at boot for the common tools (`curl`, Node, Python `requests`, Go,
 `git`) via the system trust store and the standard CA-bundle env vars — those

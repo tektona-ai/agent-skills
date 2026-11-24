@@ -1,26 +1,19 @@
-# Egress: the gate and the treatment
+# Egress policies and secrets
 
-Two independent controls shape a sandbox's outbound traffic.
-
-- **Egress network policy** — the **gate**: which hosts a sandbox may reach at
-  all (`egress-network-policy`, alias `np`).
-- **Egress proxy profile** — the **treatment**: a bundle of **rules**, each
-  matching a host and changing each matching HTTPS request: a header, basic
-  auth or an AWS signature, built from a secret (`egress-proxy-profile`,
-  aliases `epp` / `egress-proxy` / `egress-profile`).
-
-The treatment never widens the gate. If the policy does not already allow the
-host, the rule is inert. Pair them: a gate that reaches `api.anthropic.com`, and
-a treatment that injects your key there.
+An **egress policy** says which hosts and networks a sandbox reaches, and which
+credentials Tektona adds to its requests (`tektona egress-policy`). The
+**egress settings** of the org and the project (`tektona org egress`,
+`tektona project egress`) list the policies that each sandbox gets. A sandbox
+without a policy reaches nothing. A secret value never enters the sandbox: the
+egress gateway injects it.
 
 ## Contents
 
 - Commands
-- Reference grammar
+- A policy file
+- Which policies a sandbox gets
 - Secrets
-- Treatments and their inject rules
 - AWS: a signature, not a header
-- Attaching a treatment
 - TLS trust
 - Proving a rule works
 - Manifests as code
@@ -29,43 +22,98 @@ a treatment that injects your key there.
 
 | Task | Command |
 |---|---|
-| Show egress network policies | `tektona egress-network-policy ls [--scope project\|org\|system]` (alias `np`). One list: project, org (`org/<name>`), then system (`tektona/<name>`) policies. To create or edit a policy, use `tektona manifest apply` ([Manifests as code](#manifests-as-code)) |
-| Inspect an egress network policy | `tektona egress-network-policy info <name>` (`org/<name>`, `tektona/<name>`, `project/<name>` for the project only, or a bare name for the project, then the org) |
-| Default egress network policy | `tektona egress-network-policy default --set <name>` |
-| Default egress proxy profile | `tektona egress-proxy-profile default [--set <name>\|org/<name>\|inherit\|none] [--scope org\|project]` |
-| Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org]` (creates, or updates the value in place) |
+| List policies | `tektona egress-policy ls [--scope project\|org\|tektona]`. Project, then org (`org/<name>`), then built-in (`tektona/<name>`). `ATTACH` = the list (`always`, `default`, `optional`, `admins` = no list) |
+| Print a policy file | `tektona egress-policy get <name>` (`-o json` for the API form, with `conversion_note`) |
+| Create from a file | `tektona egress-policy create [<name>\|org/<name>] -f dev.yaml [--attach always\|default\|optional]` |
+| Create from flags | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
+| Add an entry or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
+| Replace a policy | `tektona egress-policy update <name> -f <file>` or `tektona egress-policy apply [<name>] -f <file> --yes` |
+| Delete a policy | `tektona egress-policy rm <name>` (refused while a sandbox holds it, a list names it, or a policy extends it) |
+| Read the egress settings | `tektona project egress get` / `tektona org egress get` |
+| Change a list | `tektona project egress add\|rm policies.optional <policy>...`, `set policies.default <policy>...`, `unset <key>` |
+| Other settings keys | `deny` (`set deny -f <yaml list>`), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts`; project also `policies.admins` |
+| Policies of a sandbox | `tektona sandbox egress ls <sandbox>` |
+| Attach / detach on a sandbox | `tektona sandbox egress attach\|detach <sandbox> <policy>...` (applies in about 5 s) |
+| Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`); `rm --upgrade-set` removes the upgrade mark |
+| Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org] [--projects all\|<p,...>]` |
 | Set an AWS credential (secret key via stdin) | `tektona secret set <key> --type aws --aws-access-key-id AKIA...` (both halves rotate together) |
 | Set a Basic credential (password via stdin) | `tektona secret set <key> --type basic --username <name>` (both halves rotate together) |
-| List secrets (keys only) | `tektona secret ls [folder] [--query TEXT] [--scope all\|project\|personal\|org]` (one folder level; `--query` searches every depth) |
+| List secrets (keys only) | `tektona secret ls [folder] [--query TEXT] [--scope all\|project\|personal\|org]` |
 | Delete a secret | `tektona secret rm <full-key> [--scope ...]` |
-| List, rotate or retire sealing keys | `tektona project sealing-key ls\|rotate\|retire <keyId>` (alias `sk`; project key: project + personal secrets); `tektona org sealing-key ...` for the org key. Rotate and retire need admin |
-| List egress proxy profiles | `tektona egress-proxy-profile ls [--scope project\|org]` (alias `epp`). One list: project profiles, then org profiles (`org/<name>`). `--scope` keeps one group |
-| Show an egress proxy profile and its rules | `tektona egress-proxy-profile show <name>` (`org/<name>` for an org profile; a bare name finds the project profile first) |
-| Create an egress proxy profile | `tektona egress-proxy-profile create <name> [--scope project\|org]` (empty; add rules with `rule add`) |
-| Rename an egress proxy profile | `tektona egress-proxy-profile update <name> --display-name <text> [--scope project\|org]` |
-| Org rules (`--scope org`) | Each secret in an org rule must use `org:KEY`. The CLI and the API refuse a bare key, `shared:`, `project:` and `personal:`. |
-| Add an inject rule | `tektona egress-proxy-profile rule add <name> --host <domain> --header 'NAME=TEMPLATE' [--port <port>]... [--scope project\|org]` (default port 443) |
-| Replace an inject rule | `tektona egress-proxy-profile rule update <name> <rule-id> --host <domain> --header 'NAME=TEMPLATE' [--scope project\|org]` (same flags as `rule add`) |
-| Add a Basic auth rule from a basic secret | `tektona egress-proxy-profile rule add <name> --host <domain> --basic-secret <key> [--scope project\|org]` (combines with `--header`) |
-| Add an AWS signing rule | `tektona egress-proxy-profile rule add <name> --host <domain> --aws-region <region> --aws-service <svc> --aws-secret <key> [--scope project\|org]` (one rule per service) |
-| Remove an inject rule | `tektona egress-proxy-profile rule rm <name> <rule-id> [--scope project\|org]` (rule ids from `show`) |
-| Attach or switch the egress proxy profile of a sandbox | `tektona sandbox egress-proxy-profile set <id> <profile>` |
-| Detach the egress proxy profile of a sandbox | `tektona sandbox egress-proxy-profile unset <id>` |
-| Delete an egress proxy profile | `tektona egress-proxy-profile rm <name> [--scope project\|org]` |
+| List, rotate or retire sealing keys | `tektona project sealing-key ls\|rotate\|retire <keyId>` (alias `sk`); `tektona org sealing-key ...` for the org key. Rotate and retire need admin |
 
-## Reference grammar
+`tektona egress-network-policy`, `tektona egress-proxy-profile`,
+`tektona sandbox egress-proxy-profile` and the create flags
+`--egress-network-policy`, `--egress-proxy-profile` and `--egress-proxy` no
+longer exist. They fail and name the replacement.
 
-Both `--egress-network-policy` and `--egress-proxy-profile` take a **scope
-keyword** prefix, not an org or project name:
+A reference is a bare `<name>` (the project policy, then the org policy),
+`project/<name>`, `org/<name>` or `tektona/<name>` (built-in: `tektona/dev`,
+`tektona/open`).
 
-- `tektona/<name>` — system (Tektona-provided). Gates have these (`tektona/dev`,
-  `tektona/open`); treatments have none, so `tektona/<name>` is reported as "no
-  system egress proxy profiles exist".
-- `org/<name>` — the sandbox's org.
-- `project/<name>` — the sandbox's project.
-- `<name>` (bare) — **strict alias for `project/<name>`**. A bare name is always
-  the project scope; use `org/<name>` for an org resource. There is no hidden org
-  fallback.
+## A policy file
+
+```yaml
+apiVersion: tektona.ai/v1
+kind: EgressPolicy
+metadata:
+  name: dev                     # no scope in the file: the command picks it
+  description: GitHub API, PyPI and the team database.
+spec:
+  extends: [tektona/dev]        # optional
+  allow:
+    - hosts: [api.github.com]
+      protocols: [https]        # https = port 443; http = port 80
+      https:
+        inject:
+          - bearer: project:github-token          # Authorization: Bearer <value>
+    - hosts: [pypi.org, files.pythonhosted.org]
+      protocols: [https]
+    - cidrs: [10.20.0.0/16]
+      protocols: [tcp]
+      ports: [5432]             # tcp and udp need ports
+    - hosts: [github.com]
+      protocols: [https]
+      https:
+        git:
+          - repos: [kubernetes/kubernetes]
+            operations: [fetch]                    # fetch, push, delete
+  deny:
+    - hosts: [gist.github.com]  # no protocols: every protocol and port
+```
+
+- `inject` forms: `bearer: KEY`, `basic: KEY` (a `basic` secret),
+  `awsSigv4: { secret, region, service }` (an `aws` secret),
+  `headers: { Name: "${secret:KEY}" }`. A rule can name `paths` and `methods`.
+- Secret references: `KEY` (personal, then project, then org), `personal:KEY`,
+  `project:KEY`, `org:KEY`, `shared:KEY` (project, then org).
+- `hosts` reach public addresses only. `privateCidrs: [<range>]` on the entry
+  lets its names resolve into a private range.
+- A `git` list closes its host for git: only `git` rules and added repositories
+  pass there. `push` changes branches only; `pushRefs` names other refs.
+- `inspect: false` in the `https:` block: the gateway never decrypts the host.
+- A deny always wins. The most specific entry decides for its host. The API
+  refuses two policies of one sandbox whose credentials cross.
+- The save prints warnings, for example a credential without a path limit.
+
+## Which policies a sandbox gets
+
+The `always` policies, plus the `default` policies (unless
+`--no-default-egress-policies`), plus each `--egress-policy <name>` (repeat):
+
+```sh
+tektona sandbox create go-dev                                   # always + default
+tektona sandbox create go-dev --egress-policy tektona/open      # + tektona/open
+tektona sandbox create go-dev --no-default-egress-policies --egress-policy jira
+tektona sandbox create go-dev --git-repository app --git-repository docs=fetch
+```
+
+A member attaches a policy of a `default` or `optional` list; an admin each
+policy that the project can see. `detach` refuses an `always` policy. A policy
+change reaches running sandboxes in about 5 seconds, with no recreate.
+
+A template names the policies of its build sandbox in `spec.build.egressPolicies`
+(no `default` policy applies there).
 
 ## Secrets
 
@@ -87,54 +135,18 @@ tektona secret rm payments/live/api-key  # set and rm always take the full key
 A `/` in a key names a folder: segments of `[a-z0-9][a-z0-9_-]*`, at most 256
 characters in all. Folders are implicit — a folder exists while a secret lies in
 it — and there is no folder rename or delete. To move a secret, set the new key,
-change every rule that names the old key, then `rm` the old one. A reference names the full key:
-`${secret:payments/live/api-key}` or `${secret:project:payments/live/api-key}`.
+change every policy that names the old key, then `rm` the old one. A reference names the full key:
+`payments/live/api-key` or `project:payments/live/api-key`.
 
 `set` is an upsert: a new key is created, an existing one has its value rotated
 in place, live on running sandboxes within seconds and with no recreate.
 
 Scopes run `personal` (only sandboxes you own) → `project` (everyone on the
-project) → `org` (every project in the org). A `${secret:KEY}` reference resolves
-most-specific-first, so a personal value shadows a shared one with no rule change.
-
-## Treatments and their inject rules
-
-```sh
-tektona egress-proxy-profile create team-defaults
-tektona egress-proxy-profile default --set team-defaults   # make it the project default
-tektona egress-proxy-profile rule add team-defaults \
-  --host api.anthropic.com --header 'x-api-key=${secret:anthropic}'  # inject a header
-tektona egress-proxy-profile rule add team-defaults \
-  --host api.example.com   --header 'Authorization=Bearer ${secret:my-tok}'
-tektona egress-proxy-profile ls                  # NAME / SCOPE / DEFAULT / RULES, project first, then org
-tektona egress-proxy-profile show team-defaults  # the profile and its rules (with rule ids)
-tektona egress-proxy-profile rule rm team-defaults <rule-id>  # remove one rule (id from show)
-tektona egress-proxy-profile rm team-defaults
-```
-
-`rule add` requires `--host <domain>` and at least one repeatable
-`--header 'NAME=TEMPLATE'`; a template references a secret as `${secret:KEY}`.
-The value is resolved just-in-time at the proxy and **never enters the sandbox**.
-Optional `--path <prefix>` scopes a rule to a path prefix.
-
-A rule injects on port 443 by default. For an HTTPS service on another port,
-list **every** port with the repeatable `--port`. A rule with only `--port 7443`
-no longer injects on 443, so add `--port 443` too when the host serves both:
-
-```sh
-tektona egress-proxy-profile rule add team-defaults \
-  --host registry.corp.example --port 443 --port 7443 \
-  --header 'Authorization=Bearer ${secret:registry}'
-```
-
-`--port` works on every rule, AWS signing rules too. Injection needs TLS: the
-API refuses port 80, so a secret never goes over plain HTTP. It also refuses
-25, 53, 465, 587 and 6667, because sandbox traffic on those ports never reaches
-the proxy. `show` lists the ports of each rule. HTTP/3 on a port other than 443
-carries no credential, so turn HTTP/3 off for such a host.
-
-A rule **overwrites** a header the sandbox already set. Put a placeholder in the
-sandbox's own config and keep the real value in the secret.
+project) → `org` (every project in the org). A bare `KEY` reference resolves
+most-specific-first, so a personal value shadows a shared one with no policy change.
+A project policy can name an org secret only when the secret lists the project:
+`tektona secret set <key> --scope org --projects all|shop,billing`, or later
+`tektona secret projects <key> all|shop,billing|""` (keeps the value).
 
 ## AWS: a signature, not a header
 
@@ -169,11 +181,14 @@ session token, which Tektona does not carry, so it is refused at save time.
 
 ### Bind the host
 
-```sh
-tektona egress-proxy-profile rule add aws \
-  --host '*.es.amazonaws.com' \
-  --aws-region eu-central-1 --aws-service es \
-  --aws-secret aws-logs
+An `inject` rule with `awsSigv4` in a policy file (no CLI flag writes it):
+
+```yaml
+    - hosts: [search-logs.eu-central-1.es.amazonaws.com]
+      protocols: [https]
+      https:
+        inject:
+          - awsSigv4: { secret: aws-logs, region: eu-central-1, service: es }
 ```
 
 `--aws-service` is the AWS service name in the signing scope: `es` for
@@ -202,9 +217,8 @@ signature, not the address.
 
 ### Things that bite
 
-- **The gate is separate.** A signing rule does not make the host reachable. The
-  egress network policy must allow it too, or the request is denied even though
-  a rule matches.
+- **An `inject` rule opens its host.** The entry that holds it allows the host.
+  Keep the host list narrow.
 - **S3 has two host shapes.** Virtual-hosted is `<bucket>.s3.<region>.amazonaws.com`,
   path-style is `s3.<region>.amazonaws.com`. A rule binds one host, so cover the
   shape your SDK uses.
@@ -230,30 +244,6 @@ tektona ssh <id> -- "curl -sS -X POST https://sts.eu-central-1.amazonaws.com/ \
 AWS. `SignatureDoesNotMatch` means the rule fired but the region or service is
 wrong for that endpoint.
 
-## Attaching a treatment
-
-At create time (the project default, else the org default, applies automatically otherwise):
-
-```sh
-tektona sandbox create tektona/desktop --egress-proxy-profile team-defaults
-#   --egress-proxy is the short alias of --egress-proxy-profile
-```
-
-On an **existing** sandbox — no recreate needed. The change is confirmed active on
-the sandbox's node before the command returns. The sandbox must be running, so
-resume a paused one first:
-
-```sh
-tektona sandbox egress-proxy-profile set <sandbox_id> team-defaults   # attach, or switch
-tektona sandbox egress-proxy-profile unset <sandbox_id>               # detach — injection stops; the gate stays
-#   aliases: `sandbox epp`, `sandbox egress-proxy`
-```
-
-**Runtime mutability.** Editing a gate or a treatment takes effect on
-already-running sandboxes within a few seconds, because the proxy re-resolves
-rules and secrets on a short cache TTL. A changed policy, a swapped profile, or a
-rotated secret all land with no recreate and no pause/resume.
-
 ## TLS trust
 
 A rule rewrites a header inside an HTTPS request, so the proxy terminates TLS for
@@ -274,22 +264,22 @@ tektona ssh <id> -- tektonactl ca cert            # print the live CA, then impo
 ## Proving a rule works
 
 Call an endpoint that **requires** auth, and send a deliberately wrong key. It
-succeeds through the gate and fails from your laptop. An unauthenticated endpoint
+succeeds from the sandbox and fails from your laptop. An unauthenticated endpoint
 answers 200 either way, so it proves nothing.
 
 ## Manifests as code
 
-Manage your project with checked-in configs: keep egress proxy profiles, egress
-network policies and sealed secrets in YAML in git. Apply the files with
+Manage your project with checked-in configs: keep egress policies and sealed
+secrets in YAML in git. Apply the files with
 `tektona manifest apply`. Write live state to files with `tektona manifest export`.
 Write commented starter files with `tektona manifest init`. Keep secrets in git as
 sealed `Secret` documents. Aliases: `i` for `init`, `import` for `apply`, `ex` for `export`.
 
 ```sh
-tektona manifest init egress-proxy-profile models         # ./models.egress-proxy-profile.tektona.yaml; short: tektona manifest i epp|enp <name>; no login
-tektona manifest export --scope project --dir egress/     # --scope org|project|all; one file per resource: <name>.<scope>.egress-proxy-profile.yaml
-tektona manifest apply -f egress/ --dry-run            # plan: create/update/delete/unchanged per resource, and each rule change
-tektona manifest apply -f egress/ [--prune]            # --prune deletes what the files do not name (see below)
+tektona manifest init egress-policy dev                    # ./dev.egress-policy.tektona.yaml; short: tektona manifest i ep <name>; no login
+tektona manifest export --scope all --dir egress/          # egress/<scope>/<name>.egress-policy.yaml, one directory per scope
+tektona manifest apply -f egress/project/ --scope project --dry-run   # plan: create/update/delete/unchanged per resource
+tektona manifest apply -f egress/org/ --scope org [--prune]           # --prune deletes what the files do not name (see below)
 ```
 
 Secrets in a manifest:
@@ -336,19 +326,21 @@ value a new seal time, so the next `apply` of the older document reports `refuse
 and personal secrets only with `--include-personal`. With `--include-personal`, a skipped
 personal document is an error: apply your own files only. `export` does not write secrets.
 **One org document makes `--prune` act on the whole org.** An org `Secret` document makes it
-delete every generic and aws org secret that the input does not name. An org profile or policy
-document does the same for the org profiles or policies. Other projects use them too. Keep the
+delete every generic and aws org secret that the input does not name. `--scope org` does the
+same for the org policies. Other projects use them too. Keep the
 org documents in one file or directory, and prune them only from there.
 
 `-f` takes a file, a directory (recursive) or `-` for stdin. Each document has
-`apiVersion: tektona.ai/v1`, `kind` (`EgressProxyProfile` or `EgressNetworkPolicy`),
-`metadata` (`name`, `scope` as `org` or `project`) and `spec`. Keys use camelCase.
-A rule holds `domainPattern`, `pathMatch`, `ports` and a `recipe` of ops
-(target `header` with block `header`, target `basic` with block `basic`, target `aws_sigv4` with block `awsSigv4`). A rule names secrets and never holds a value.
-A profile has no `spec.default`, and `apply` refuses it. Set the default egress proxy profile with `tektona egress-proxy-profile default --set`. `export --dir` does not delete old files.
-Org profiles take rules and a display name, and an org Owner or Admin manages them. Each secret in a rule of an org profile must use `org:KEY`. The API and `apply` refuse a bare key, `shared:`, `project:` and `personal:`.
-Without `--prune`, `apply` never deletes a profile or a policy. It makes the rules of a named profile match the file, so it can delete or replace a rule. With `--prune`, `apply` also deletes the resources the files do not name. Prune detaches a profile from every sandbox that uses it, so those sandboxes lose credential injection. Prune blocks all egress of every sandbox that uses a pruned policy.
-A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. Write ports as plain decimal numbers. A null list item and a tag other than `!!str` are errors.
+`apiVersion: tektona.ai/v1`, `kind` (`EgressPolicy` or `Secret`), `metadata` and `spec`.
+Keys use camelCase. An `EgressPolicy` document is a policy file and names no scope:
+`apply --scope org|project` picks it (default `project`). A file in a directory named `org`
+or `project` must match `--scope`. `export --dir` does not delete old files.
+`apply` refuses the kinds `EgressNetworkPolicy` and `EgressProxyProfile`, which no longer exist:
+run `tektona manifest export --scope all --dir <dir>` and commit the result in their place.
+Without `--prune`, `apply` never deletes a policy, and an update replaces the whole policy.
+With `--prune`, `apply` also deletes the resources the files do not name. The API refuses to
+delete a policy that a sandbox holds, that a list names, or that another policy extends.
+A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. A null list item and a tag other than `!!str` are errors.
 An empty or missing list removes the live entries. A dry run lists them.
 `apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
 Before any create, update or delete, `apply` prints the plan and asks (default No). Without a
@@ -367,8 +359,8 @@ Before you use `--prune`, check this list:
 # TEKTONA_API_KEY comes from the CI secret store. TEKTONA_ORG and TEKTONA_PROJECT
 # (or --org and --project) pick the target.
 export TEKTONA_ORG=acme-corp TEKTONA_PROJECT=backend
-tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml --dry-run
-tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml --yes
+tektona manifest apply --no-input -f egress/project/ -f secrets.tektona.yaml --dry-run
+tektona manifest apply --no-input -f egress/project/ -f secrets.tektona.yaml --yes
 ```
 
 - Name each file or directory with `-f`. Do not use `-f .`: it reads every YAML file of the
@@ -376,5 +368,5 @@ tektona manifest apply --no-input -f egress/ -f secrets.tektona.yaml --yes
 - Run `--dry-run` first, and stop the job when the plan is wrong. Without `--yes`, a plan with a
   change stops the whole run in CI, with no change.
 - Add `--prune` only when a person reviewed the dry run of that prune.
-- The key needs project admin for project documents and profiles, writer for personal
-  documents, and org Owner or Admin for org documents and org profiles.
+- The key needs project admin for project documents and policies, writer for personal
+  documents, and org Owner or Admin for org documents and org policies.

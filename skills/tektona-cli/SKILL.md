@@ -1,6 +1,6 @@
 ---
 name: tektona-cli
-description: Use when the user drives Tektona from a shell, or runs `tektona` / `tektonactl`. Covers remote sandboxes (create, SSH, VNC, preview URLs, file copy, fork), sandbox templates (build from an image, build steps, tags, versions, org templates, build logs), processes inside a sandbox (background servers, logs, autostart), sandbox lifecycle (auto-pause, auto-delete), CPU, memory and disk use and spikes (`tektona sandbox stats`), sharing and ownership, orgs, projects and roles, and credentials injected at the egress boundary (secrets, git credentials, egress network policy and proxy profiles). For Tektona from TypeScript or JavaScript code, use the `tektona-typescript-sdk` skill instead.
+description: Use when the user drives Tektona from a shell, or runs `tektona` / `tektonactl`. Covers remote sandboxes (create, SSH, VNC, preview URLs, file copy, fork), sandbox templates (build from an image, build steps, tags, versions, org templates, build logs), processes inside a sandbox (background servers, logs, autostart), sandbox lifecycle (auto-pause, auto-delete), CPU, memory and disk use and spikes (`tektona sandbox stats`), sharing and ownership, orgs, projects and roles, and egress: egress policies, the egress settings of orgs and projects, repositories added to a sandbox, and credentials injected at the egress boundary (secrets, git credentials). For Tektona from TypeScript or JavaScript code, use the `tektona-typescript-sdk` skill instead.
 ---
 
 # Tektona CLI
@@ -21,7 +21,7 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 | Create, wait, desktop/VNC, screenshot, fork, tags, pause/resume, lifecycle, sharing, ownership, CPU/memory/disk use and spikes | [references/sandboxes.md](references/sandboxes.md) |
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository and a git credential | [references/git.md](references/git.md) |
-| Secrets, egress network policy (the gate), egress proxy profiles (the treatment), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
+| Secrets, egress policies, egress settings, the policies of a sandbox, AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
 | Manage your project with checked-in configs (Tektona as code): create a sealed secret file (`manifest init secret`), change its value (`manifest seal <file>`), plan, apply and export YAML manifests with `tektona manifest` | [references/egress-and-secrets.md#manifests-as-code](references/egress-and-secrets.md#manifests-as-code) |
 
 Read the reference for the task before you run commands that are not shown
@@ -42,7 +42,7 @@ tektona sandbox delete "$ID" -y
 
 ## Secrets where possible, everything else in ENV
 
-> **Anything sensitive → a `tektona secret` + an egress proxy profile rule.
+> **Anything sensitive → a `tektona secret` + an `inject` rule of an egress policy.
 > Everything else → `--env KEY=VAL`.**
 
 An `--env` value is **visible inside the sandbox**, so agent code can read and
@@ -54,17 +54,16 @@ use:
 ```sh
 # SECRET — never enters the sandbox; injected at the egress boundary
 tektona secret set anthropic <<<"$ANTHROPIC_API_KEY"     # value read from stdin
-tektona egress-proxy-profile create team-defaults
-tektona egress-proxy-profile default --set team-defaults   # make it the project default
-tektona egress-proxy-profile rule add team-defaults \
-  --host api.anthropic.com --header 'x-api-key=${secret:anthropic}'
+tektona egress-policy create anthropic --attach default \
+  --hosts api.anthropic.com --protocols https \
+  --header 'x-api-key=${secret:anthropic}'           # every new sandbox gets it
 
 # ENV — non-secret config, visible in-box
 tektona sandbox create tektona/desktop --env ANTHROPIC_MODEL=claude-sonnet-4-5
 #   NOT: --env ANTHROPIC_API_KEY=...   ← that would expose the key in the box
 ```
 
-Secret folders, AWS, rule scopes, TLS trust and a rule that does not fire:
+Secret folders, AWS, policy files, TLS trust and a rule that does not fire:
 [references/egress-and-secrets.md](references/egress-and-secrets.md).
 
 ## Rules that bite
@@ -87,9 +86,9 @@ Secret folders, AWS, rule scopes, TLS trust and a rule that does not fire:
 - **Pass every input as a flag.** Agents take the non-interactive path, so
   nothing prompts. `tektona login` only prompts; use `api-key set` and
   `ctx set`.
-- **Open the gate before you expect egress.** The default egress network
-  policy is restrictive. Pass `--egress-network-policy tektona/open` at create,
-  or find a policy with `tektona egress-network-policy ls`.
+- **Check the egress policies before you expect egress.** A sandbox reaches
+  only what its policies allow. Pass `--egress-policy tektona/open` at create
+  when a list names it, or find a policy with `tektona egress-policy ls`.
 - **Address a live sandbox by name or its full 26-character ULID.** A name needs the current org and project. Use the ID for a broken or deleted sandbox. A prefix is rejected.
 - **`sandbox ls` shows only your own sandboxes.** Add `--scope all` before you
   conclude that a sandbox is gone.

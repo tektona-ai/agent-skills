@@ -16,7 +16,7 @@ Read this to create, wait for, view, fork, tag, pause, resume or delete a sandbo
 
 | Task | Command |
 |---|---|
-| Create sandbox | `tektona sandbox create <template>[:<template-tag>] [--template-version <id> --cpu N --memory N --disk N --env K=V --egress-network-policy <policy> --egress-proxy-profile <profile> --tag <sandbox-tag> ...]` (`--tag` labels the sandbox, it does not pick a template tag) |
+| Create sandbox | `tektona sandbox create <template>[:<template-tag>] [--template-version <id> --cpu N --memory N --disk N --env K=V --egress-policy <policy> --no-default-egress-policies --git-repository <ref>[=fetch\|push] --tag <sandbox-tag> ...]` (`--tag` labels the sandbox, it does not pick a template tag) |
 | Show resource limits (min, max, default) | `tektona sandbox limits [-o json]` |
 | Create + SSH in | `tektona s c tektona/desktop --ssh` |
 | Create + desktop in browser | `tektona s c tektona/desktop` then `tektona vnc <id> --start-desktop --browser` |
@@ -67,8 +67,8 @@ limit is refused, not reduced. A new request needs at least 10 GiB of disk.
 ```sh
 tektona sandbox create tektona/desktop --cpu 4 --memory 4 --ssh
 ```
-Use `--egress-network-policy tektona/open` (alias `--egress-policy`) if you need
-unrestricted egress (default policy restricts egress).
+Use `--egress-policy tektona/open` (repeatable; adds to the default policies) if
+you need unrestricted egress and a list of the egress settings names it.
 
 **Spin up a desktop sandbox and open it in the browser:**
 ```sh

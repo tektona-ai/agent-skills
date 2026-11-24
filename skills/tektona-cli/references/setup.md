@@ -28,8 +28,7 @@ Read this to install the CLI, authenticate, pick the org and project, or manage 
 
 Add `-o json` to most commands for machine-readable output. Aliases:
 `sandbox` → `s`, `org` → `o`/`orgs`, `project` → `p`/`proj`/`projects`, `create` → `c`/`new`,
-`delete` → `rm`/`d`/`destroy`, `egress-network-policy` → `np`,
-`egress-proxy-profile` → `epp`/`egress-proxy`/`egress-profile`, `git-repository` → `repository`/`repo`/`repos`/`repositories`, `git-credential` → `gitcred`,
+`delete` → `rm`/`d`/`destroy`, `git-repository` → `repository`/`repo`/`repos`/`repositories`, `git-credential` → `gitcred`,
 `screenshot` → `ss`, `revoke-preview` → `rp`, `process` → `proc`/`ps`/`p`.
 `ls`/`list` are interchangeable.
 
@@ -148,7 +147,7 @@ update.
 **Roles decide what a 403 means.** A project **reader** can view a shared sandbox
 but not create one. A **writer** creates and operates sandboxes, and can *use* a
 project or org secret without ever seeing its value. Project-level material —
-shared secrets and git credentials, egress network policies, container
+shared secrets and git credentials, egress policies and settings, container
 registries, project settings and members — needs project **admin**. Org owners
 are admin on every project automatically.
 
