@@ -284,7 +284,6 @@ sealed `Secret` documents. Aliases: `i` for `init`, `import` for `apply`, `ex` f
 ```sh
 tektona manifest init egress-policy dev                    # ./dev.egress-policy.tektona.yaml; short: tektona manifest i ep <name>; no login
 tektona manifest export --scope all --dir egress/          # egress/<scope>/<name>.egress-policy.yaml, one directory per scope
-tektona manifest apply -f egress/personal/ --scope personal   # your own personal policies; export --scope personal writes them
 tektona manifest apply -f egress/project/ --scope project --dry-run   # plan: create/update/delete/unchanged per resource
 tektona manifest apply -f egress/org/ --scope org [--prune]           # --prune deletes what the files do not name (see below)
 ```
