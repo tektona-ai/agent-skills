@@ -50,7 +50,7 @@ Read this to create, wait for, view, fork, tag, pause, resume or delete a sandbo
 | Screenshot to file | `tektona sandbox screenshot <id> -o out.png` (add `--open` to also open it in a viewer) |
 | Preview URL for port | `tektona sandbox preview <id> <port> [--ttl 1h] [--open]` |
 | Revoke preview | `tektona sandbox revoke-preview <id> <token>` |
-| Show lifecycle (effective + source tier) | `tektona sandbox get <id>` (lifecycle rows show each effective value and the tier that set it) |
+| Show lifecycle (effective values) | `tektona sandbox get <id>` (Automatic actions rows show yes or no per action) |
 | Set sandbox lifecycle overrides | `tektona sandbox lifecycle <id> --auto-pause 15m --auto-pause-mode suspend --auto-resume false --auto-delete 30d` |
 | Never auto-pause (silent long job) | `tektona sandbox lifecycle <id> --auto-pause never` |
 | Show / set project lifecycle defaults | `tektona project lifecycle-defaults <project> [--org <slug>] [--auto-pause 1h --auto-resume true --auto-delete 7d]` |
@@ -180,9 +180,9 @@ tektona sandbox lifecycle <id> --auto-pause 30m --auto-delete 30d
   creation".
 
 **Viewing:** `tektona sandbox lifecycle <id>` with no flags now **errors** — it's
-setter-only. Read effective values with `tektona sandbox get <id>`, whose
-lifecycle rows show each value and the tier (own / project / platform) that
-supplied it.
+setter-only. Read effective values with `tektona sandbox get <id>`. Its
+Automatic actions rows show yes or no for each action. Use `--output json`
+for the tier (own / project / platform) that supplied a value.
 
 **Project-wide defaults** apply to every sandbox that doesn't override the knob
 itself. With no flags the command prints the defaults; with flags it updates the ones you pass (omitted flags keep their value):
