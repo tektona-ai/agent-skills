@@ -1,6 +1,6 @@
 # Git: repositories and credentials
 
-Read this to clone a repo in a sandbox, or to register a repository and a git credential so private clones authenticate.
+Read this to clone a repo in a sandbox: register the repository, add it to the sandbox, and add a git credential so a private clone authenticates.
 
 ## Commands
 
@@ -18,17 +18,25 @@ Read this to clone a repo in a sandbox, or to register a repository and a git cr
 
 ## Clone a private repo
 
-**Clone a git repo inside a sandbox:**
+A sandbox reaches only the repositories that are **added** to it. Tektona does
+not clone them: it gives git access, and you run `git clone` yourself. A clone
+of a registered repository that is not added fails with the command that adds it.
+
 ```sh
-tektona ssh "$ID" -- 'git clone https://gitlab.com/group/repo.git'
+# add at create (=fetch gives fetch only; the default is push)
+tektona sandbox create <template> --git-repository api --git-repository docs=fetch
+# or add to an existing sandbox
+tektona sandbox git-repository add "$ID" api
+tektona ssh "$ID" -- 'git clone https://github.com/acme/api.git'
 ```
+
 Always clone over **HTTPS**, never SSH (`git@…` / `ssh://` URLs do not
 authenticate). Private clones **authenticate automatically** — Tektona injects
-the project's (or your personal) stored git credential for the repo at the egress
+your personal git credential for the repo, else the project one, at the egress
 boundary, so the token never enters the sandbox and you pass nothing in the URL.
 If a clone fails with an auth error, no credential covers that repo. Wiring one up
-is **two steps, in order** — register the repo in the project, then add a
-credential that unlocks it:
+is **three steps, in order** — register the repo in the project, add a
+credential that unlocks it, and add the repo to the sandbox:
 
 ```sh
 # 1. register the repo (once per project); --name defaults to the URL's last segment
@@ -37,6 +45,9 @@ tektona git-repository create --url https://github.com/acme/api
 # 2. add a credential that unlocks it (token read from stdin)
 gh auth token | tektona git-credential create --name acme-bot \
   --display-name "Acme bot" --forge github --scope project --repo https://github.com/acme/api
+
+# 3. add it to the sandbox
+tektona sandbox git-repository add "$ID" api
 ```
 
 `git-credential create --repo` only *references* a repo already registered in the

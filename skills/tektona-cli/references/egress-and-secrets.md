@@ -113,8 +113,9 @@ tektona sandbox create go-dev --no-default-egress-policies --egress-policy jira
 tektona sandbox create go-dev --git-repository app --git-repository docs=fetch
 ```
 
-A member attaches a policy of a `default` or `optional` list; an admin each
-policy that the project can see. `detach` refuses an `always` policy. A policy
+A member attaches a policy of a `default` or `optional` list; a project admin
+each other policy that the project can see, except an org policy that no org
+list names: only an org admin attaches that one. `detach` refuses an `always` policy. A policy
 change reaches running sandboxes in about 5 seconds, with no recreate.
 
 A template names the policies of its build sandbox in `spec.build.egressPolicies`

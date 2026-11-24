@@ -42,7 +42,7 @@ so it goes in `env`:
 await tek.secret.create({
   key: 'anthropic',
   scope: 'project',            // 'org' | 'project' | 'personal'
-  type: 'generic',             // 'generic' | 'git'
+  type: 'generic',             // 'generic' | 'aws' | 'basic' | 'github_app' | 'oauth2_client_credentials' | 'oauth2_refresh_token'
   value: process.env.ANTHROPIC_API_KEY!,
 })
 
@@ -403,8 +403,10 @@ t.detach()                        // leave the session; the process keeps runnin
 
 **Clone a private git repo inside a sandbox.** Clone over **HTTPS**, never SSH.
 Tektona injects the stored credential at the egress boundary, so the token never
-enters the sandbox and the URL carries nothing. Wiring one up is **two steps, in
-order** — register the repo, then add a credential that unlocks it:
+enters the sandbox and the URL carries nothing. A sandbox reaches only the
+repositories that are added to it; Tektona does not clone them. Wiring one up is
+**three steps, in order** — register the repo, add a credential that unlocks it,
+and add the repo to the sandbox (or name it in `git_repositories` at create):
 
 ```ts
 const repo = await tek.repository.create({ url: 'https://github.com/acme/api', name: 'api' })
@@ -416,10 +418,12 @@ await tek.gitCredential.create({
   token: process.env.GITHUB_TOKEN!,
   repository_ids: [repo.id],       // must reference an already-registered repo
 })
+await tek.sandbox.addGitRepository(sandbox.id, { repository: 'api' })  // access: 'push' by default
 await sandbox.process.run('git clone https://github.com/acme/api /workspace/api')
 ```
 
-A clone that fails with an auth error means no credential covers that repo.
+A clone of a registered repo that is not added fails with the command that adds
+it. A clone that fails with an auth error means no credential covers that repo.
 `gitCredential.update` rotates the token live, on running sandboxes and new ones.
 
 **Page through a long list:**
@@ -593,8 +597,8 @@ try {
 ```
 
 **Git.** `sandbox.git` runs git in the sandbox as the image user, always; it
-takes no `user`. Clone over HTTPS only; the project's git credentials
-authenticate it at the egress boundary. Every method takes the work tree in
+takes no `user`. Clone over HTTPS only, a repository that is added to the
+sandbox; the git credentials authenticate it at the egress boundary. Every method takes the work tree in
 `opts.path` (default `.`); only `clone(url, path)` and `init(path)` take it as
 an argument. A path outside a work tree is `not_a_git_repository`.
 
