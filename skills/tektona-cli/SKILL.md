@@ -1,6 +1,6 @@
 ---
 name: tektona-cli
-description: Use when the user drives Tektona from a shell, or runs `tektona` / `tektonactl`. Covers remote sandboxes (create, SSH, VNC, preview URLs, file copy, fork), sandbox templates (build from an image, build steps, tags, versions, org templates, build logs), processes inside a sandbox (background servers, logs, autostart), sandbox lifecycle (auto-pause, auto-delete), CPU, memory and disk use and spikes (`tektona sandbox stats`), sharing and ownership, orgs, projects and roles, and egress: egress policies, the egress settings of orgs and projects, repositories added to a sandbox, and credentials injected at the egress boundary (secrets, git credentials). For Tektona from TypeScript or JavaScript code, use the `tektona-typescript-sdk` skill instead.
+description: Use when the user drives Tektona from a shell, or runs `tektona` / `tektonactl`. Covers remote sandboxes (create, SSH, VNC, preview URLs, file copy, fork), sandbox templates (build from an image, build steps, tags, versions, org templates, build logs), processes inside a sandbox (background servers, logs, autostart), sandbox lifecycle (auto-pause, auto-delete), CPU, memory and disk use and spikes (`tektona sandbox stats`), sharing and ownership, orgs, projects and roles, and egress, with egress policies, the egress settings of orgs and projects, repositories added to a sandbox, and credentials injected at the egress boundary (secrets, git credentials). For Tektona from TypeScript or JavaScript code, use the `tektona-typescript-sdk` skill instead.
 ---
 
 # Tektona CLI
