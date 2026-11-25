@@ -54,7 +54,7 @@ await tek.egressPolicy.create({
     protocols: ['https'],
     https: { inject: [{ headers: { 'x-api-key': '${secret:anthropic}' } }] },
   }],
-  attach: 'optional',                      // members can add it
+  // no attach: any writer of the project names it at create or attaches it later
 })
 
 const sandbox = await tek.sandbox.create({
@@ -67,7 +67,7 @@ const sandbox = await tek.sandbox.create({
 ```
 
 **A secret alone injects nothing.** The rule lives in an *egress policy*, and a
-sandbox gets it from the `always` or `default` list of the egress settings, from
+sandbox gets it from the `required` or `default` list of the egress settings, from
 `egress_policies` at create, or from `sandbox.attachEgressPolicies()` later.
 
 An egress policy says which hosts a sandbox reaches and which credentials the
@@ -704,7 +704,7 @@ detail rather than a typed `TektonaError`.
   ignores the CLI's stored credentials and its `.tektona/config.json`.
 - **Check the egress policies before you expect egress.** A sandbox reaches only
   what its policies allow. Pass `egress_policies: ['tektona/open']` at create
-  when a list of the egress settings names it, or list the project's policies
+  when you need open egress, or list the project's policies
   with `tek.egressPolicy.list()` to find one that allows what you need.
   `tektona/open` reaches every public host, so code in the sandbox can send
   data anywhere.

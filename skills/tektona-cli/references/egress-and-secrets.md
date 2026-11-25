@@ -22,17 +22,17 @@ egress gateway injects it.
 
 | Task | Command |
 |---|---|
-| List policies | `tektona egress-policy ls [--scope project\|org\|system]`. Project, then org (`org/<name>`), then built-in (`tektona/<name>`). `ATTACH` = the list (`always`, `default`, `optional`, `admins` = no list) |
+| List policies | `tektona egress-policy ls [--scope project\|org\|system]`. Project, then org (`org/<name>`), then built-in (`tektona/<name>`). `ATTACH` = the list (`required`, `default`; `-` = no list) |
 | Print a policy file | `tektona egress-policy get <name>` (`-o json` for the API form, with `conversion_note`) |
-| Create from a file | `tektona egress-policy create [<name>\|org/<name>] -f dev.yaml [--attach always\|default\|optional]` |
+| Create from a file | `tektona egress-policy create [<name>\|org/<name>] -f dev.yaml [--attach required\|default]` |
 | Create from flags | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
 | Add an entry or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
 | Replace a policy | `tektona egress-policy update <name> -f <file>` or `tektona egress-policy apply [<name>] -f <file> --yes` |
 | Delete a policy | `tektona egress-policy rm <name>` (refused while a sandbox holds it, a list names it, or a policy extends it) |
 | See, compare and roll back revisions | `tektona egress-policy history <name>`; `diff <name> [--from <n>] [--to <n>]` (default: the last change); `rollback <name> --to-revision <n>` (saves the old content as a new revision, after the checks at save) |
 | Read the egress settings | `tektona project egress get` / `tektona org egress get` |
-| Change a list | `tektona project egress add\|rm policies.optional <policy>...`, `set policies.default <policy>...`, `unset <key>` |
-| Other settings keys | `deny` (`set deny -f <yaml list>`), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts`; project also `policies.admins` |
+| Change a list | `tektona project egress add\|rm policies.default <policy>...`, `set policies.required <policy>...`, `unset <key>`; org entries take `--except-project <project>` (repeat) |
+| Other settings keys | `allow_only` (`set allow_only -f <yaml list>`), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts` |
 | Policies of a sandbox | `tektona sandbox egress ls <sandbox>` |
 | Attach / detach on a sandbox | `tektona sandbox egress attach\|detach <sandbox> <policy>...` (applies in about 5 s) |
 | Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns] [--host <host>]`; without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
@@ -103,20 +103,20 @@ spec:
 
 ## Which policies a sandbox gets
 
-The `always` policies, plus the `default` policies (unless
+The `required` policies, plus the `default` policies (unless
 `--no-default-egress-policies`), plus each `--egress-policy <name>` (repeat):
 
 ```sh
-tektona sandbox create go-dev                                   # always + default
+tektona sandbox create go-dev                                   # required + default
 tektona sandbox create go-dev --egress-policy tektona/open      # + tektona/open (every public host)
 tektona sandbox create go-dev --no-default-egress-policies --egress-policy jira
 tektona sandbox create go-dev --git-repository app --git-repository docs=fetch
 ```
 
-A member attaches a policy of a `default` or `optional` list; a project admin
-each other policy that the project can see, except an org policy that no org
-list names: only an org admin attaches that one. `detach` refuses an `always` policy. A policy
-change reaches running sandboxes in about 5 seconds, with no recreate.
+A writer attaches every policy that the project can see: a project policy, an
+org policy or a built-in one. `allow_only` limits the hosts. A deny guardrail
+is a `required` policy with `deny` entries. `detach` refuses a `required`
+policy. A policy change reaches running sandboxes in about 5 seconds, with no recreate.
 
 A template names the policies of its build sandbox in `spec.build.egressPolicies`
 (no `default` policy applies there).
