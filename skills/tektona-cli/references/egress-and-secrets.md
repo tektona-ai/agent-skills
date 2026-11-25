@@ -92,6 +92,14 @@ spec:
   `headers: { Name: "${secret:KEY}" }`. A rule can name `paths` and `methods`.
 - Secret references: `KEY` (personal, then project, then org), `personal:KEY`,
   `project:KEY`, `org:KEY`, `shared:KEY` (project, then org).
+- `protocols` lists `https`, `http`, `tcp`, `udp`; `"*"` is refused (422).
+- A name that a `tcp` or `udp` entry covers (exact or `*.suffix` host) resolves
+  to a bound address `198.18.x.y` in the sandbox; the gateway decides by the
+  name. TLS and HTTP there must name the host. Tools with an SSRF guard can
+  refuse it. `*` keeps real addresses. `tektona sandbox egress inspect --type dns`
+  shows the binding of each name.
+- `tektona/dev` is `https` and `http` only. Git over SSH needs its own policy:
+  `{hosts: [github.com], protocols: [tcp], ports: [22]}`.
 - `hosts` reach public addresses only. `privateCidrs: [<range>]` on the entry
   lets its names resolve into a private range.
 - A `git` list closes its host for git: only `git` rules and added repositories
