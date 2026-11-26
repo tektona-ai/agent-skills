@@ -28,6 +28,8 @@ egress gateway injects it.
 | Create from flags | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
 | Add an entry or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
 | Replace a policy | `tektona egress-policy update <name> -f <file>` or `tektona egress-policy apply [<name>] -f <file> --yes` |
+| Check a save first | `--dry-run` on `create`, `update` and `apply`: runs every check at save and saves nothing |
+| Rollout of a policy | `tektona egress-policy status <name>`: per sandbox `active`, `pending` or `stale` (org policy: org owner; project policy: project admin) |
 | Delete a policy | `tektona egress-policy rm <name>` (refused while a sandbox holds it, a list names it, or a policy extends it) |
 | See, compare and roll back revisions | `tektona egress-policy history <name>`; `diff <name> [--from <n>] [--to <n>]` (default: the last change); `rollback <name> --to-revision <n>` (saves the old content as a new revision, after the checks at save) |
 | Read the egress settings | `tektona project egress get` / `tektona org egress get` |
@@ -36,6 +38,7 @@ egress gateway injects it.
 | Policies of a sandbox | `tektona sandbox egress ls <sandbox>` |
 | Attach / detach on a sandbox | `tektona sandbox egress attach\|detach <sandbox> <policy>...` (applies in about 5 s) |
 | Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns] [--host <host>]`; without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
+| Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: refusals and a sample of allowed requests, with policy, revision and code |
 | Test one request | `tektona sandbox egress test [<sandbox>] <url> [--method M] [--header 'N: v']`, or `git fetch\|push\|delete <host/owner/name> [<ref>]`, or `tcp\|udp <host>:<port>`; `--with`/`--without <policy>` for the test only. Sends no traffic |
 | Check a file before the save | `tektona egress-policy test -f <file> [<request>] [--project <p>]` |
 | Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`); `rm --upgrade-set` removes the upgrade mark |
