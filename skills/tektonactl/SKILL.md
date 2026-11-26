@@ -138,13 +138,19 @@ design. (Non-secret config passed with `tektona sandbox create --env KEY=VAL`
 
 When an egress policy injects into a host, the proxy terminates TLS for
 that host, so the sandbox must trust Tektona's egress CA. Tektona stages this
-automatically at boot for the common tools (`curl`, Node, Python `requests`, Go,
-`git`) via the system trust store and the standard CA-bundle env vars, and for
-Google Chrome and Chromium via a managed browser policy — those work with no
-setup.
+automatically at boot, with no setup, for:
 
-Some runtimes ship their **own** trust store and ignore the system one — **Java**
-is the usual example. `tektonactl ca cert` prints the *current* CA as PEM to
+- `curl`, `git`, Node, Python `requests`, Go, the AWS CLI, `gcloud` and Deno: the
+  system trust store and the CA-bundle env vars;
+- Java: a trust store in `JAVA_TOOL_OPTIONS` (or the `cacerts` of
+  `ca-certificates-java`);
+- Google Chrome and Chromium: a managed browser policy;
+- Firefox: `/etc/firefox/policies/policies.json`, if the image has none of its own;
+- Electron apps such as VS Code: the desktop user's NSS database, when the desktop
+  starts and the image has `certutil` (`libnss3-tools`).
+
+Some clients ship another trust store and ignore all of these — a JVM started
+with its own `-Djavax.net.ssl.trustStore` is an example. `tektonactl ca cert` prints the *current* CA as PEM to
 stdout, so it pipes straight into such an importer and stays correct across CA
 rotation:
 

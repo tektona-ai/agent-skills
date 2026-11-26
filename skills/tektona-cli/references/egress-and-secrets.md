@@ -300,15 +300,22 @@ wrong for that endpoint.
 A rule rewrites a header inside an HTTPS request, so the proxy terminates TLS for
 that host. The sandbox trusts the proxy CA at boot: the CA lands at
 `/etc/tektona/ca.pem`, goes into the distro trust store, and is exported as
-`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `GIT_SSL_CAINFO`
-and `CURL_CA_BUNDLE`. A managed browser policy
-(`/etc/opt/chrome/policies/managed/tektona-ca.json`, and the same file under
-`/etc/chromium/`) adds it for Google Chrome and Chromium. curl, git, Python
-`requests`, Go, Node (including `fetch`) and Chrome work with no image change.
+`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `GIT_SSL_CAINFO`,
+`CURL_CA_BUNDLE`, `AWS_CA_BUNDLE`, `CLOUDSDK_CORE_CUSTOM_CA_CERTS_FILE` and
+`DENO_CERT`. Client-specific stores add it too:
 
-A runtime with its own trust store ignores those variables and fails the
-handshake. The JVM, a certifi bundle used without `SSL_CERT_FILE`, and any
-certificate-pinning client are the common cases. Import the CA explicitly:
+- Java: `/etc/tektona/java-truststore.p12` in `JAVA_TOOL_OPTIONS`, or the
+  `cacerts` of `ca-certificates-java`.
+- Google Chrome and Chromium: a managed browser policy
+  (`/etc/opt/chrome/policies/managed/tektona-ca.json` and the same file under
+  `/etc/chromium/`).
+- Firefox: `/etc/firefox/policies/policies.json`, only if the image has none.
+- Electron apps (VS Code, Slack): `~/.pki/nssdb` of the desktop user, when the
+  desktop starts and the image has `certutil` (`libnss3-tools`).
+
+A client with yet another trust store fails the handshake. A JVM with its own
+`-Djavax.net.ssl.trustStore` and any certificate-pinning client are the common
+cases. Import the CA explicitly:
 
 ```sh
 tektona ssh <id> -- tektonactl ca cert            # print the live CA, then import it
