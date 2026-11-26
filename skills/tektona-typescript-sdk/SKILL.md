@@ -44,15 +44,17 @@ await tek.secret.create({
   scope: 'project',            // 'org' | 'project' | 'personal'
   type: 'generic',             // 'generic' | 'aws' | 'basic' | 'github_app' | 'oauth2_client_credentials' | 'oauth2_refresh_token'
   value: process.env.ANTHROPIC_API_KEY!,
+  destinations: [{ hosts: ['api.anthropic.com'], ports: [443] }], // new egress model: required
 })
 
 // The POLICY that carries the injection rule. Once, by a project admin.
 await tek.egressPolicy.create({
   name: 'anthropic',
-  allow: [{
+  endpoints: [{
     hosts: ['api.anthropic.com'],
     protocols: ['https'],
-    https: { inject: [{ headers: { 'x-api-key': '${secret:anthropic}' } }] },
+    access: 'allow',
+    inject: [{ headers: { 'x-api-key': '${secret:anthropic}' } }],
   }],
   // no attach: any writer of the project names it at create or attaches it later
 })
@@ -69,6 +71,11 @@ const sandbox = await tek.sandbox.create({
 **A secret alone injects nothing.** The rule lives in an *egress policy*, and a
 sandbox gets it from the `required` or `default` list of the egress settings, from
 `egress_policies` at create, or from `sandbox.attachEgressPolicies()` later.
+
+An org uses the new egress model (`include`, `require`, `endpoints`) or the
+previous one (`extends`, `allow`, `deny`, with `inject` under an `https:` block).
+`(await tek.egressPolicy.getSettings()).model` says which. In the new model, a
+secret needs `destinations`, or Tektona never injects it.
 
 An egress policy says which hosts a sandbox reaches and which credentials the
 gateway adds. A sandbox reaches only what its policies allow. The egress
@@ -172,7 +179,9 @@ Three asymmetries bite:
 | State history | `sandbox.listTransitions({ limit: 20 })` / `sandbox.listAllTransitions()` |
 | Listening ports | `sandbox.listPorts()` |
 | Egress policies of a sandbox | `sandbox.listEgressPolicies()` / `.attachEgressPolicies([...])` / `.detachEgressPolicies([...])` |
-| Egress of a sandbox: view and decisions | `sandbox.inspectEgress({ type: 'network' \| 'git' \| 'dns', host })` / `sandbox.listEgressDecisions({ limit })` |
+| Egress of a sandbox: view and decisions | `sandbox.inspectEgress({ type: 'network' \| 'git' \| 'dns', host })` (new model: also `readiness`) / `sandbox.listEgressDecisions({ limit })` (refusals only) |
+| New model: add a block and its personal secret | `sandbox.setupEgress({ block, secret: { key, value } }, { requireReady: true })` (sandbox owner; block grammar is an endpoint) |
+| New model: attach only if ready | `sandbox.attachEgressPolicies([...], { requireReady: true })` |
 | Repositories of a sandbox | `tek.sandbox.listGitRepositories(id)` / `.addGitRepository(id, { repository, access })` / `.removeGitRepository(id, ref)` / `.removeGitRepositorySet(id)` |
 | Share / unshare | `sandbox.share({ share_type: 'use' \| 'manage' })` / `sandbox.unshare()` |
 | Transfer ownership | `sandbox.transfer({ to: 'user@example.com', reason: 'handover' })` |
@@ -193,12 +202,17 @@ Three asymmetries bite:
 | List processes | `sandbox.process.list({ autostart: true })` |
 | Toggle autostart | `handle.setAutostart(false)` / `sandbox.process.setAutostart(ref, false)` |
 | Secrets | `tek.secret.list({ folder, q, key })` / `.create(body)` / `.update(id, body)` / `.delete(id)` |
+| Where a secret can go | `tek.secret.create({ ..., destinations, requests })` / `.setAuthorization(id, { destinations, requests, authorization_epoch })` (replaces both; stale epoch: `ConflictError`) |
+| Confirm an org secret (org admin) | `tek.secret.confirm(id, { authorization_epoch })`; org `projects` list decides which sandboxes use it |
+| Destinations a policy wants | `tek.secret.listPendingDestinations({ scope })` / `tek.egressPolicy.secretSuggestions({ policy, key, scope })` |
 | Secret folders | `list()` returns `Page<SecretListEntry>`: `{ kind: 'folder' \| 'secret', name, secret? }`, folders first. `entry.secret` holds the `Secret`. `folder: 'payments/live'` lists one level; `q` searches keys at every depth; `key` finds one exact key |
 | Egress policies | `tek.egressPolicy.list()` / `.create(body)` / `.get(name)` / `.update(name, { ...body, revision })` / `.delete(name)` |
 | Org-scoped policies | `tek.egressPolicy.listOrgScoped()` and the other `*OrgScoped` methods |
 | Built-in policies (read-only) | `tek.egressPolicy.listBuiltin()` / `.getBuiltin('tektona/dev')` |
 | Check a save, write nothing | `tek.egressPolicy.create(body, { dryRun: true })` (also `update` and `*OrgScoped`) |
 | Rollout status of a policy | `tek.egressPolicy.getStatus(name)` (project admin) / `.getStatusOrgScoped(name)` (org owner) |
+| New model: restore a deleted policy | `tek.egressPolicy.restore(policyId)` (ID or `deleted:<id>`) |
+| New model: your egress changes | `tek.egressPolicy.listNotifications()` / `.listAllNotifications()` |
 | Egress settings | `tek.egressPolicy.getSettings()` / `.updateSettings({ ...settings, revision })` (`*OrgScoped` for the org) |
 | Orgs | `tek.org.list()` / `.get(org)` / `.create()` / `.update()` / `.listMembers(org)` |
 | Projects | `tek.project.list()` / `.get(name)` / `.create()` / `.update()` / `.delete()` |

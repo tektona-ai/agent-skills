@@ -7,6 +7,11 @@ credentials Tektona adds to its requests (`tektona egress-policy`). The
 without a policy reaches nothing. A secret value never enters the sandbox: the
 egress gateway injects it.
 
+**Two models.** `tektona project egress get -o json` prints `model`: `new` or
+`old`. The policy file and the rules below describe the new model. An org of the
+old model writes `extends`, `allow`, `deny`, with `requests`, `inject` and `git`
+under an `https:` block, and flags such as `--hosts` and `--git-fetch`.
+
 ## Contents
 
 - Commands
@@ -25,24 +30,30 @@ egress gateway injects it.
 | List policies | `tektona egress-policy ls [--scope project\|org\|system]`. Project, then org (`org/<name>`), then built-in (`tektona/<name>`). `ATTACH` = the list (`required`, `default`; `-` = no list) |
 | Print a policy file | `tektona egress-policy get <name>` (`-o json` for the API form, with `conversion_note`) |
 | Create from a file | `tektona egress-policy create [<name>\|org/<name>] -f dev.yaml [--attach required\|default]` |
-| Create from flags | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
-| Add an entry or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
+| Create from flags (old model only) | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
+| Add an entry or a git rule (old model only) | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
 | Replace a policy | `tektona egress-policy update <name> -f <file>` or `tektona egress-policy apply [<name>] -f <file> --yes` |
 | Check a save first | `--dry-run` on `create`, `update` and `apply`: runs every check at save and saves nothing |
 | Rollout of a policy | `tektona egress-policy status <name>`: per sandbox `active`, `pending` or `stale` (org policy: org owner; project policy: project admin) |
-| Delete a policy | `tektona egress-policy rm <name>` (refused while a sandbox holds it, a list names it, or a policy extends it) |
+| Delete a policy | `tektona egress-policy rm <name>`. New model: the effect stays as a deleted policy (publish an empty revision first to remove it). Old model: refused while something uses it |
+| Restore a deleted policy (new model) | `tektona egress-policy restore <id\|deleted:<id>>` |
+| Your egress changes (new model) | `tektona egress-policy notifications` |
+| Migrate an org (org owner) | `tektona --org <org> org egress migrate --dry-run`, then `--apply --fingerprint <f>`; `--rollback` within 14 days |
 | See, compare and roll back revisions | `tektona egress-policy history <name>`; `diff <name> [--from <n>] [--to <n>]` (default: the last change); `rollback <name> --to-revision <n>` (saves the old content as a new revision, after the checks at save) |
 | Read the egress settings | `tektona project egress get` / `tektona org egress get` |
 | Change a list | `tektona project egress add\|rm policies.default <policy>...`, `set policies.required <policy>...`, `unset <key>`; org entries take `--except-project <project>` (repeat) |
-| Other settings keys | `allow_only` (`set allow_only -f <yaml list>`), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts` |
+| Other settings keys | `allow_only` (old model only), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts` |
+| Sandbox blocks (new model) | `tektona sandbox egress add\|inject\|block <sandbox> <host>... --protocols ...` (`block --all-protocols`; `--require-ready`); `add --bearer` opens and injects a personal secret, `inject` injects only |
 | Policies of a sandbox | `tektona sandbox egress ls <sandbox>` |
 | Attach / detach on a sandbox | `tektona sandbox egress attach\|detach <sandbox> <policy>...` (applies in about 5 s) |
-| Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns] [--host <host>]`; without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
+| Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns\|inject] [--host <host>]` (`inject`: readiness of each secret item, new model); without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
 | Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: the latest refusals, with policy, revision and code; `--follow` prints each decision, allowed or refused, from now on |
 | Test one request | `tektona sandbox egress test [<sandbox>] <url> [--method M] [--header 'N: v']`, or `git fetch\|push\|delete <host/owner/name> [<ref>]`, or `tcp\|udp <host>:<port>`; `--with`/`--without <policy>` for the test only. Sends no traffic |
 | Check a file before the save | `tektona egress-policy test -f <file> [<request>] [--project <p>]` |
 | Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`); `rm --upgrade-set` removes the upgrade mark |
-| Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org] [--projects all\|<p,...>]` |
+| Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org] [--projects all\|<p,...>] [--destination host:443]... \| [--for <policy>]` |
+| Confirm an org secret (org admin) | `tektona secret confirm <key> [--yes]` |
+| Hosts a policy wants and a secret refuses | `tektona secret pending`; `pending confirm <key> [<host:port>...] --scope <s>` |
 | Set an AWS credential (secret key via stdin) | `tektona secret set <key> --type aws --aws-access-key-id AKIA...` (both halves rotate together) |
 | Set a Basic credential (password via stdin) | `tektona secret set <key> --type basic --username <name>` (both halves rotate together) |
 | List secrets (keys only) | `tektona secret ls [folder] [--query TEXT] [--scope all\|project\|personal\|org]` |
@@ -68,31 +79,43 @@ metadata:
   name: dev                     # no scope in the file: the command picks it
   description: GitHub API, PyPI and the team database.
 spec:
-  extends: [tektona/dev]        # optional
-  allow:
+  include: [tektona/dev]        # optional, live and transitive
+  endpoints:
     - hosts: [api.github.com]
-      protocols: [https]        # https = port 443; http = port 80
-      https:
-        inject:
-          - bearer: project:github-token          # Authorization: Bearer <value>
+      protocols: [https]        # required. https = port 443; http = port 80
+      access: allow             # allow | block; without it the block opens nothing
+      inject:
+        - bearer: project:github-token          # Authorization: Bearer <value>
     - hosts: [pypi.org, files.pythonhosted.org]
       protocols: [https]
+      access: allow
     - cidrs: [10.20.0.0/16]
       protocols: [tcp]
       ports: [5432]             # tcp and udp need ports
+      access: allow
     - hosts: [github.com]
       protocols: [https]
-      https:
-        git:
-          - repos: [kubernetes/kubernetes]
+      requests:
+        - git:
+            repos: [kubernetes/kubernetes]
             operations: [fetch]                    # fetch, push, delete
-  deny:
-    - hosts: [gist.github.com]  # no protocols: every protocol and port
+      access: allow
+    - hosts: [gist.github.com]
+      protocols: [http, https, tcp, udp]
+      ports: ["*"]
+      access: block
 ```
 
 - `inject` forms: `bearer: KEY`, `basic: KEY` (a `basic` secret),
   `awsSigv4: { secret, region, service }` (an `aws` secret),
-  `headers: { Name: "${secret:KEY}" }`. A rule can name `paths` and `methods`.
+  `headers: { Name: "${secret:KEY}" }`. An item has no filter of its own: the
+  block `requests` scope it. `required: true` or `optional: true`, never both.
+  All headers of one item go together. `placeholder` is not enforced (refused
+  requests), and a `github_app` secret cannot be injected.
+- The secret needs `destinations`, or its value is never sent.
+- `require`: `requests`, `git`, `identity: { secrets: ["org:x"] }`,
+  `inspection: {}` in a block; `destinations`, `inspection`, `requests`, `git` at
+  the top level. `require` opens nothing; traffic that cannot be checked is refused.
 - Secret references: `KEY` (personal, then project, then org), `personal:KEY`,
   `project:KEY`, `org:KEY`, `shared:KEY` (project, then org).
 - `protocols` lists `https`, `http`, `tcp`, `udp`; `"*"` is refused (422).
@@ -103,14 +126,17 @@ spec:
   shows the binding of each name.
 - `tektona/dev` is `https` and `http` only. Git over SSH needs its own policy:
   `{hosts: [github.com], protocols: [tcp], ports: [22]}`.
-- `hosts` reach public addresses only. `privateCidrs: [<range>]` on the entry
-  lets its names resolve into a private range.
-- A `git` list closes its host for git: only `git` rules and added repositories
-  pass there. `push` changes branches only; `pushRefs` names other refs.
-- `inspect: false` in the `https:` block: the gateway never decrypts the host.
-- A deny always wins. The most specific entry decides for its host. The API
-  refuses two policies of one sandbox whose credentials cross.
-- The save prints warnings, for example a credential without a path limit.
+- `hosts` reach public addresses only. `privateCidrs: [<range>]` on a grant lets
+  its names resolve into a private range.
+- Git: a `requests` git item grants git for repositories; `require.git` limits it
+  (use it to limit push). `push` changes branches only; `pushRefs` names other refs.
+- `inspect: false` on a block: the client pins the certificate.
+- A block always wins; requirements all apply. Conflicts across policies fail
+  closed at runtime, and the impact report of a save shows them. A save never
+  fails because of a consumer.
+- ICMP is refused. A `tcp` grant passes TLS and HTTP unread.
+- Request header conditions: `headers: { name: { present: false } }` or
+  `{ values: [a, b] }`.
 
 ## Which policies a sandbox gets
 
@@ -125,9 +151,9 @@ tektona sandbox create go-dev --git-repository app --git-repository docs=fetch
 ```
 
 A writer attaches every policy that the project can see: a project policy, an
-org policy or a built-in one. `allow_only` limits the hosts. A deny guardrail
-is a `required` policy with `deny` entries. `detach` refuses a `required`
-policy. A policy change reaches running sandboxes in about 5 seconds, with no recreate.
+org policy or a built-in one. `require.destinations` of a required policy limits
+the hosts. A guardrail is a `required` policy with `access: block` or `require`.
+`detach` refuses a `required` policy. A policy change reaches running sandboxes in about 5 seconds, with no recreate.
 
 A template names the policies of its build sandbox in `spec.build.egressPolicies`
 (no `default` policy applies there).
@@ -161,9 +187,11 @@ in place, live on running sandboxes within seconds and with no recreate.
 Scopes run `personal` (only sandboxes you own) → `project` (everyone on the
 project) → `org` (every project in the org). A bare `KEY` reference resolves
 most-specific-first, so a personal value shadows a shared one with no policy change.
-A project policy can name an org secret only when the secret lists the project:
+A sandbox uses an org secret only when the secret lists its project:
 `tektona secret set <key> --scope org --projects all|shop,billing`, or later
-`tektona secret projects <key> all|shop,billing|""` (keeps the value).
+`tektona secret projects <key> all|shop,billing|""` (keeps the value). In the new
+model an org secret also needs `--destination` and `tektona secret confirm`, and
+every secret needs destinations (old model: optional, enforced when set).
 
 ## AWS: a signature, not a header
 
@@ -203,9 +231,9 @@ An `inject` rule with `awsSigv4` in a policy file (no CLI flag writes it):
 ```yaml
     - hosts: [search-logs.eu-central-1.es.amazonaws.com]
       protocols: [https]
-      https:
-        inject:
-          - awsSigv4: { secret: aws-logs, region: eu-central-1, service: es }
+      access: allow
+      inject:
+        - awsSigv4: { secret: aws-logs, region: eu-central-1, service: es }
 ```
 
 `service` is the AWS service name in the signing scope: `es` for
@@ -234,8 +262,10 @@ signature, not the address.
 
 ### Things that bite
 
-- **An `inject` rule opens its host.** The entry that holds it allows the host.
-  Keep the host list narrow.
+- **The grant opens the host, not the item.** Keep the host list narrow. (Old
+  model: the entry that holds the rule allows the host.)
+- **Presigned URLs and signed upload forms are refused** on a signed host, and a
+  `multipart/form-data` POST must be at most 10 MiB in the standard form.
 - **S3 has two host shapes.** Virtual-hosted is `<bucket>.s3.<region>.amazonaws.com`,
   path-style is `s3.<region>.amazonaws.com`. A rule binds one host, so cover the
   shape your SDK uses.

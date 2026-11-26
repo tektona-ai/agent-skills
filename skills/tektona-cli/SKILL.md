@@ -53,10 +53,22 @@ use:
 
 ```sh
 # SECRET — never enters the sandbox; injected at the egress boundary
-tektona secret set anthropic <<<"$ANTHROPIC_API_KEY"     # value read from stdin
-tektona egress-policy create anthropic --attach default \
-  --hosts api.anthropic.com --protocols https \
-  --header 'x-api-key=${secret:anthropic}'           # every new sandbox gets it
+tektona secret set anthropic <<<"$ANTHROPIC_API_KEY" --destination api.anthropic.com:443
+cat > anthropic.yaml <<'EOF'
+apiVersion: tektona.ai/v1
+kind: EgressPolicy
+metadata: { name: anthropic }
+spec:
+  endpoints:
+    - hosts: [api.anthropic.com]
+      protocols: [https]
+      access: allow
+      inject:
+        - headers: { x-api-key: "${secret:anthropic}" }
+EOF
+tektona egress-policy create anthropic -f anthropic.yaml --attach default  # every new sandbox gets it
+# Old egress model (`tektona project egress get -o json`): use
+#   tektona egress-policy create anthropic --hosts api.anthropic.com --protocols https --header 'x-api-key=${secret:anthropic}'
 
 # ENV — non-secret config, visible in-box
 tektona sandbox create tektona/desktop --env ANTHROPIC_MODEL=claude-sonnet-4-5
