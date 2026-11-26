@@ -301,8 +301,10 @@ A rule rewrites a header inside an HTTPS request, so the proxy terminates TLS fo
 that host. The sandbox trusts the proxy CA at boot: the CA lands at
 `/etc/tektona/ca.pem`, goes into the distro trust store, and is exported as
 `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `GIT_SSL_CAINFO`
-and `CURL_CA_BUNDLE`. curl, git, Python `requests`, Go and Node (including
-`fetch`) work with no image change.
+and `CURL_CA_BUNDLE`. A managed browser policy
+(`/etc/opt/chrome/policies/managed/tektona-ca.json`, and the same file under
+`/etc/chromium/`) adds it for Google Chrome and Chromium. curl, git, Python
+`requests`, Go, Node (including `fetch`) and Chrome work with no image change.
 
 A runtime with its own trust store ignores those variables and fails the
 handshake. The JVM, a certifi bundle used without `SSL_CERT_FILE`, and any

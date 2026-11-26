@@ -139,8 +139,9 @@ design. (Non-secret config passed with `tektona sandbox create --env KEY=VAL`
 When an egress policy injects into a host, the proxy terminates TLS for
 that host, so the sandbox must trust Tektona's egress CA. Tektona stages this
 automatically at boot for the common tools (`curl`, Node, Python `requests`, Go,
-`git`) via the system trust store and the standard CA-bundle env vars — those
-work with no setup.
+`git`) via the system trust store and the standard CA-bundle env vars, and for
+Google Chrome and Chromium via a managed browser policy — those work with no
+setup.
 
 Some runtimes ship their **own** trust store and ignore the system one — **Java**
 is the usual example. `tektonactl ca cert` prints the *current* CA as PEM to
