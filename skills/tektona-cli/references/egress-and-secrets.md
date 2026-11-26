@@ -9,8 +9,8 @@ egress gateway injects it.
 
 **Two models.** `tektona project egress get -o json` prints `model`: `new` or
 `old`. The policy file and the rules below describe the new model. An org of the
-old model writes `extends`, `allow`, `deny`, with `requests`, `inject` and `git`
-under an `https:` block, and flags such as `--hosts` and `--git-fetch`.
+old model writes `extends`, `allow` and `deny`. There, `requests`, `inject` and
+`git` go under an `https:` block. Flags such as `--hosts` and `--git-fetch` work.
 
 ## Contents
 
@@ -264,8 +264,8 @@ signature, not the address.
 
 - **The grant opens the host, not the item.** Keep the host list narrow. (Old
   model: the entry that holds the rule allows the host.)
-- **Presigned URLs and signed upload forms are refused** on a signed host, and a
-  `multipart/form-data` POST must be at most 10 MiB in the standard form.
+- **Presigned URLs and signed upload forms are refused** on a signed host. A
+  `multipart/form-data` POST must be at most 10 MiB, in the standard form.
 - **S3 has two host shapes.** Virtual-hosted is `<bucket>.s3.<region>.amazonaws.com`,
   path-style is `s3.<region>.amazonaws.com`. A rule binds one host, so cover the
   shape your SDK uses.
@@ -388,6 +388,7 @@ run `tektona manifest export --scope all --dir <dir>` and commit the result in t
 Without `--prune`, `apply` never deletes a policy, and an update replaces the whole policy.
 With `--prune`, `apply` also deletes the resources the files do not name. The API refuses to
 delete a policy that a sandbox holds, that a list names, or that another policy extends.
+That is the old model. In the new model, the delete succeeds and leaves a deleted policy.
 A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. A null list item and a tag other than `!!str` are errors.
 An update replaces the whole policy with the document, so an entry that the file leaves out goes away. The plan shows one row per resource.
 `apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
