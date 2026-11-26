@@ -180,6 +180,7 @@ Three asymmetries bite:
 | Listening ports | `sandbox.listPorts()` |
 | Egress policies of a sandbox | `sandbox.listEgressPolicies()` / `.attachEgressPolicies([...])` / `.detachEgressPolicies([...])` |
 | Egress of a sandbox: view and decisions | `sandbox.inspectEgress({ type: 'network' \| 'git' \| 'dns', host })` (new model: also `readiness`) / `sandbox.listEgressDecisions({ limit })` (refusals only) |
+| Add a rule to one sandbox | `sandbox.addInlineEgressRule(block)` (new model: an endpoint block; old model: an allow entry) |
 | New model: add a block and its personal secret | `sandbox.setupEgress({ block, secret: { key, value } }, { requireReady: true })` (sandbox owner; block grammar is an endpoint) |
 | New model: attach only if ready | `sandbox.attachEgressPolicies([...], { requireReady: true })` |
 | Repositories of a sandbox | `tek.sandbox.listGitRepositories(id)` / `.addGitRepository(id, { repository, access })` / `.removeGitRepository(id, ref)` / `.removeGitRepositorySet(id)` |

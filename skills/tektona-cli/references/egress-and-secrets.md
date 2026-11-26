@@ -10,7 +10,7 @@ egress gateway injects it.
 **Two models.** `tektona project egress get -o json` prints `model`: `new` or
 `old`. The policy file and the rules below describe the new model. An org of the
 old model writes `extends`, `allow` and `deny`. There, `requests`, `inject` and
-`git` go under an `https:` block. Flags such as `--hosts` and `--git-fetch` work.
+`git` go under an `https:` block. The CLI flags write the grammar of the org.
 
 ## Contents
 
@@ -30,8 +30,8 @@ old model writes `extends`, `allow` and `deny`. There, `requests`, `inject` and
 | List policies | `tektona egress-policy ls [--scope project\|org\|system]`. Project, then org (`org/<name>`), then built-in (`tektona/<name>`). `ATTACH` = the list (`required`, `default`; `-` = no list) |
 | Print a policy file | `tektona egress-policy get <name>` (`-o json` for the API form, with `conversion_note`) |
 | Create from a file | `tektona egress-policy create [<name>\|org/<name>] -f dev.yaml [--attach required\|default]` |
-| Create from flags (old model only) | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
-| Add an entry or a git rule (old model only) | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
+| Create from flags | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
+| Add an entry or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
 | Replace a policy | `tektona egress-policy update <name> -f <file>` or `tektona egress-policy apply [<name>] -f <file> --yes` |
 | Check a save first | `--dry-run` on `create`, `update` and `apply`: runs every check at save and saves nothing |
 | Rollout of a policy | `tektona egress-policy status <name>`: per sandbox `active`, `pending` or `stale` (org policy: org owner; project policy: project admin) |
@@ -110,8 +110,12 @@ spec:
   `awsSigv4: { secret, region, service }` (an `aws` secret),
   `headers: { Name: "${secret:KEY}" }`. An item has no filter of its own: the
   block `requests` scope it. `required: true` or `optional: true`, never both.
-  All headers of one item go together. `placeholder` is not enforced (refused
-  requests), and a `github_app` secret cannot be injected.
+  All headers of one item go together. `placeholder: { env, value }` gives the
+  sandbox a variable whose text Tektona replaces. A `github_app` secret cannot be
+  injected.
+- Flags in the new model write blocks. `--methods`/`--paths` limit only their own
+  block (the CLI warns); use `require.requests` in a file to limit a host.
+  `update` adds blocks and changes none. `--extends` writes `include`.
 - The secret needs `destinations`, or its value is never sent.
 - `require`: `requests`, `git`, `identity: { secrets: ["org:x"] }`,
   `inspection: {}` in a block; `destinations`, `inspection`, `requests`, `git` at
