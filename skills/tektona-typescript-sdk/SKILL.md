@@ -210,6 +210,7 @@ Three asymmetries bite:
 | Built-in policies (read-only) | `tek.egressPolicy.listBuiltin()` / `.getBuiltin('tektona/dev')` |
 | Check a save, write nothing | `tek.egressPolicy.create(body, { dryRun: true })` (also `update` and `*OrgScoped`) |
 | Rollout status of a policy | `tek.egressPolicy.getStatus(name)` (project admin) / `.getStatusOrgScoped(name)` (org owner) |
+| Deleted policies | `tek.egressPolicy.listDeleted()` (project) / `.listDeletedOrgScoped()` (org): each with the `id` that restore takes |
 | Restore a deleted policy | `tek.egressPolicy.restore(policyId)` (ID or `deleted:<id>`) |
 | Your egress changes | `tek.egressPolicy.listNotifications()` / `.listAllNotifications()` |
 | Egress settings | `tek.egressPolicy.getSettings()` / `.updateSettings({ ...settings, revision })` (`*OrgScoped` for the org) |
