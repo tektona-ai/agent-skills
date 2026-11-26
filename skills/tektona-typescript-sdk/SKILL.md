@@ -172,6 +172,7 @@ Three asymmetries bite:
 | State history | `sandbox.listTransitions({ limit: 20 })` / `sandbox.listAllTransitions()` |
 | Listening ports | `sandbox.listPorts()` |
 | Egress policies of a sandbox | `sandbox.listEgressPolicies()` / `.attachEgressPolicies([...])` / `.detachEgressPolicies([...])` |
+| Egress of a sandbox: view and decisions | `sandbox.inspectEgress({ type: 'network' \| 'git' \| 'dns', host })` / `sandbox.listEgressDecisions({ limit })` |
 | Repositories of a sandbox | `tek.sandbox.listGitRepositories(id)` / `.addGitRepository(id, { repository, access })` / `.removeGitRepository(id, ref)` / `.removeGitRepositorySet(id)` |
 | Share / unshare | `sandbox.share({ share_type: 'use' \| 'manage' })` / `sandbox.unshare()` |
 | Transfer ownership | `sandbox.transfer({ to: 'user@example.com', reason: 'handover' })` |
@@ -196,6 +197,8 @@ Three asymmetries bite:
 | Egress policies | `tek.egressPolicy.list()` / `.create(body)` / `.get(name)` / `.update(name, { ...body, revision })` / `.delete(name)` |
 | Org-scoped policies | `tek.egressPolicy.listOrgScoped()` and the other `*OrgScoped` methods |
 | Built-in policies (read-only) | `tek.egressPolicy.listBuiltin()` / `.getBuiltin('tektona/dev')` |
+| Check a save, write nothing | `tek.egressPolicy.create(body, { dryRun: true })` (also `update` and `*OrgScoped`) |
+| Rollout status of a policy | `tek.egressPolicy.getStatus(name)` (project admin) / `.getStatusOrgScoped(name)` (org owner) |
 | Egress settings | `tek.egressPolicy.getSettings()` / `.updateSettings({ ...settings, revision })` (`*OrgScoped` for the org) |
 | Orgs | `tek.org.list()` / `.get(org)` / `.create()` / `.update()` / `.listMembers(org)` |
 | Projects | `tek.project.list()` / `.get(name)` / `.create()` / `.update()` / `.delete()` |
@@ -460,10 +463,10 @@ carrying `statusCode` — `AuthenticationError` (401), `AuthorizationError` (403
 (402), `ConflictError` (409), `RateLimitError` (429).
 
 **Catch the base classes, not the specific ones.** The SDK exports several
-subclasses it never constructs — `SecretNotFoundError`, `CommandExitError`
+subclasses it never constructs — `CommandExitError`
 and `NotEnoughSpaceError` are types only, so
 `instanceof` against them never fires. The subclasses that are really thrown
-are `ProcessNotFoundError` (404 on an unknown process ref), `FileNotFoundError`
+are `SecretNotFoundError` (404 from `secret.update`), `ProcessNotFoundError` (404 on an unknown process ref), `FileNotFoundError`
 (404 on a missing path in `sandbox.files` and `sandbox.git`),
 `SandboxNotFoundError` (404 `sandbox_not_found` from files and git),
 `SandboxPausedError` (409 `sandbox_paused`), `PreconditionFailedError` (412),
