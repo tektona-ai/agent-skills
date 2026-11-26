@@ -7,11 +7,6 @@ credentials Tektona adds to its requests (`tektona egress-policy`). The
 without a policy reaches nothing. A secret value never enters the sandbox: the
 egress gateway injects it.
 
-**Two models.** `tektona project egress get -o json` prints `model`: `new` or
-`old`. The policy file and the rules below describe the new model. An org of the
-old model writes `extends`, `allow` and `deny`. There, `requests`, `inject` and
-`git` go under an `https:` block. The CLI flags write the grammar of the org.
-
 ## Contents
 
 - Commands
@@ -31,22 +26,21 @@ old model writes `extends`, `allow` and `deny`. There, `requests`, `inject` and
 | Print a policy file | `tektona egress-policy get <name>` (`-o json` for the API form, with `conversion_note`) |
 | Create from a file | `tektona egress-policy create [<name>\|org/<name>] -f dev.yaml [--attach required\|default]` |
 | Create from flags | `tektona egress-policy create <name> --hosts <h,...> --protocols https [--ports ...] [--bearer <key>\|--basic <key>\|--header 'Name=${secret:KEY}'] [--attach ...]` |
-| Add an entry or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
+| Add a block or a git rule | `tektona egress-policy update <name> --hosts ... --protocols ...` or `--git-fetch github.com/acme/app` / `--git-push ...` / `--git '<host>/<path>=fetch,push,delete'` |
 | Replace a policy | `tektona egress-policy update <name> -f <file>` or `tektona egress-policy apply [<name>] -f <file> --yes` |
 | Check a save first | `--dry-run` on `create`, `update` and `apply`: runs every check at save and saves nothing |
 | Rollout of a policy | `tektona egress-policy status <name>`: per sandbox `active`, `pending` or `stale` (org policy: org owner; project policy: project admin) |
-| Delete a policy | `tektona egress-policy rm <name>`. New model: the effect stays as a deleted policy (publish an empty revision first to remove it). Old model: refused while something uses it |
-| Restore a deleted policy (new model) | `tektona egress-policy restore <id\|deleted:<id>>` |
-| Your egress changes (new model) | `tektona egress-policy notifications` |
-| Migrate an org (org owner) | `tektona --org <org> org egress migrate --dry-run`, then `--apply --fingerprint <f>`; `--rollback` within 14 days |
+| Delete a policy | `tektona egress-policy rm <name>`. The effect stays as a deleted policy (publish an empty revision first to remove it) |
+| Restore a deleted policy | `tektona egress-policy restore <id\|deleted:<id>>` |
+| Your egress changes | `tektona egress-policy notifications` |
 | See, compare and roll back revisions | `tektona egress-policy history <name>`; `diff <name> [--from <n>] [--to <n>]` (default: the last change); `rollback <name> --to-revision <n>` (saves the old content as a new revision, after the checks at save) |
 | Read the egress settings | `tektona project egress get` / `tektona org egress get` |
 | Change a list | `tektona project egress add\|rm policies.default <policy>...`, `set policies.required <policy>...`, `unset <key>`; org entries take `--except-project <project>` (repeat) |
-| Other settings keys | `allow_only` (old model only), `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts` |
-| Sandbox blocks (new model) | `tektona sandbox egress add\|inject\|block <sandbox> <host>... --protocols ...` (`block --all-protocols`; `--require-ready`); `add --bearer` opens and injects a personal secret, `inject` injects only |
+| Other settings keys | `git.add_access` (`none\|fetch\|push`), `inline` (`off\|access\|own_credentials`), `member_hosts` |
+| Sandbox blocks | `tektona sandbox egress add\|inject\|block <sandbox> <host>... --protocols ...` (`block --all-protocols`; `--require-ready`); `add --bearer` opens and injects a personal secret, `inject` injects only |
 | Policies of a sandbox | `tektona sandbox egress ls <sandbox>` |
 | Attach / detach on a sandbox | `tektona sandbox egress attach\|detach <sandbox> <policy>...` (applies in about 5 s) |
-| Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns\|inject] [--host <host>]` (`inject`: readiness of each secret item, new model); without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
+| Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns\|inject] [--host <host>]` (`inject`: readiness of each secret item); without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
 | Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: the latest refusals, with policy, revision and code; `--follow` prints each decision, allowed or refused, from now on |
 | Test one request | `tektona sandbox egress test [<sandbox>] <url> [--method M] [--header 'N: v']`, or `git fetch\|push\|delete <host/owner/name> [<ref>]`, or `tcp\|udp <host>:<port>`; `--with`/`--without <policy>` for the test only. Sends no traffic |
 | Check a file before the save | `tektona egress-policy test -f <file> [<request>] [--project <p>]` |
@@ -113,9 +107,9 @@ spec:
   All headers of one item go together. `placeholder: { env, value }` gives the
   sandbox a variable whose text Tektona replaces. A `github_app` secret cannot be
   injected.
-- Flags in the new model write blocks. `--methods`/`--paths` limit only their own
-  block (the CLI warns); use `require.requests` in a file to limit a host.
-  `update` adds blocks and changes none. `--extends` writes `include`.
+- Flags write blocks. `--methods`/`--paths` limit only their own block (the CLI
+  warns); use `require.requests` in a file to limit a host. `update` adds blocks
+  and changes none. `--include` writes `include`.
 - The secret needs `destinations`, or its value is never sent.
 - `require`: `requests`, `git`, `identity: { secrets: ["org:x"] }`,
   `inspection: {}` in a block; `destinations`, `inspection`, `requests`, `git` at
@@ -193,9 +187,9 @@ project) → `org` (every project in the org). A bare `KEY` reference resolves
 most-specific-first, so a personal value shadows a shared one with no policy change.
 A sandbox uses an org secret only when the secret lists its project:
 `tektona secret set <key> --scope org --projects all|shop,billing`, or later
-`tektona secret projects <key> all|shop,billing|""` (keeps the value). In the new
-model an org secret also needs `--destination` and `tektona secret confirm`, and
-every secret needs destinations (old model: optional, enforced when set).
+`tektona secret projects <key> all|shop,billing|""` (keeps the value). An org
+secret also needs `--destination` and `tektona secret confirm`, and every secret
+needs destinations.
 
 ## AWS: a signature, not a header
 
@@ -266,8 +260,7 @@ signature, not the address.
 
 ### Things that bite
 
-- **The grant opens the host, not the item.** Keep the host list narrow. (Old
-  model: the entry that holds the rule allows the host.)
+- **The grant opens the host, not the item.** Keep the host list narrow.
 - **Presigned URLs and signed upload forms are refused** on a signed host. A
   `multipart/form-data` POST must be at most 10 MiB, in the standard form.
 - **S3 has two host shapes.** Virtual-hosted is `<bucket>.s3.<region>.amazonaws.com`,
@@ -399,9 +392,8 @@ or `project` must match `--scope`. `export --dir` does not delete old files.
 `apply` refuses the kinds `EgressNetworkPolicy` and `EgressProxyProfile`, which no longer exist:
 run `tektona manifest export --scope all --dir <dir>` and commit the result in their place.
 Without `--prune`, `apply` never deletes a policy, and an update replaces the whole policy.
-With `--prune`, `apply` also deletes the resources the files do not name. The API refuses to
-delete a policy that a sandbox holds, that a list names, or that another policy extends.
-That is the old model. In the new model, the delete succeeds and leaves a deleted policy.
+With `--prune`, `apply` also deletes the resources the files do not name. A delete leaves a
+deleted policy: what uses it keeps its last revision.
 A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. A null list item and a tag other than `!!str` are errors.
 An update replaces the whole policy with the document, so an entry that the file leaves out goes away. The plan shows one row per resource.
 `apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
