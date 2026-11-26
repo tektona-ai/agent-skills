@@ -38,7 +38,7 @@ egress gateway injects it.
 | Policies of a sandbox | `tektona sandbox egress ls <sandbox>` |
 | Attach / detach on a sandbox | `tektona sandbox egress attach\|detach <sandbox> <policy>...` (applies in about 5 s) |
 | Show the rules of a sandbox | `tektona sandbox egress inspect [<sandbox>] [--type network\|git\|dns] [--host <host>]`; without a sandbox, a new sandbox of the project with the create flags (`--template`, `--egress-policy`, `--no-default-egress-policies`, repository flags) |
-| Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: refusals and a sample of allowed requests, with policy, revision and code |
+| Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: the latest refusals, with policy, revision and code; `--follow` prints each decision, allowed or refused, from now on |
 | Test one request | `tektona sandbox egress test [<sandbox>] <url> [--method M] [--header 'N: v']`, or `git fetch\|push\|delete <host/owner/name> [<ref>]`, or `tcp\|udp <host>:<port>`; `--with`/`--without <policy>` for the test only. Sends no traffic |
 | Check a file before the save | `tektona egress-policy test -f <file> [<request>] [--project <p>]` |
 | Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`); `rm --upgrade-set` removes the upgrade mark |
