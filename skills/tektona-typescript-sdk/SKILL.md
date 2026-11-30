@@ -733,7 +733,7 @@ detail rather than a typed `TektonaError`.
   `failed`, among others. Wait on an allow-list of pending states and treat
   anything else as terminal, or a poll loop hangs.
 - **There is no `sandbox.delete()`.** Delete is `tek.sandbox.delete(id)`.
-- **`fork()` returns a plain object** (`{ id, state, cache_key, image_ref }`),
+- **`fork()` returns a plain object** (`{ id, name, state, tags }`),
   not a `Sandbox`. Call `tek.sandbox.get(fork.id)` for the instance.
 - **Check `preview.kind` before reading `preview.token`.** A `public` result has
   a URL and nothing else; only a `token` result carries `token` and `expiresAt`.
