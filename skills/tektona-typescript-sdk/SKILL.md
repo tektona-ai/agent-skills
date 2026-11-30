@@ -627,7 +627,7 @@ const diff = await sandbox.git.diff({ path: root, base: 'main' })  // per file; 
 await sandbox.git.stage(['src/login.ts'], { path: root })          // [] stages everything
 const { oid } = await sandbox.git.commit('Fix login', { path: root, authorName: 'Agent', authorEmail: 'agent@example.com' })
 await sandbox.git.push({ path: root, branch: 'fix-login', setUpstream: true })
-const { commits, pagination } = await sandbox.git.log({ path: root, limit: 20 })  // newest first; limit max 500
+const { items, pagination } = await sandbox.git.log({ path: root, limit: 20 })  // newest first; limit max 500
 for await (const c of sandbox.git.logAll({ path: root })) console.log(c.subject)
 ```
 
@@ -639,7 +639,7 @@ returns the rest.
 
 Also: `diffSummary`, `patch` (use `bytes` for `git apply -p1`), `checkout`,
 `deleteBranch`, `unstage`, `discard`, `restore`, `reset`, `init`, `remotes`
-(`{ remotes }`), `addRemote` (returns the remote), `removeRemote`, `fetch`,
+(`{ items }`), `addRemote` (returns the remote), `removeRemote`, `fetch`,
 `pull`, `getConfig` (`undefined` for an unset key) and `setConfig`. A commit
 with nothing staged throws
 `nothing_to_commit`; pass `allowEmpty: true` to commit anyway. A commit with no
