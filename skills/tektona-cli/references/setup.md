@@ -147,7 +147,7 @@ update.
 **Roles decide what a 403 means.** A project **reader** can view a shared sandbox
 but not create one. A **writer** creates and operates sandboxes, and can *use* a
 project or org secret without ever seeing its value. Project-level material —
-shared secrets and git credentials, egress policies and settings, container
+shared secrets and git credentials, container
 registries, project settings and members — needs project **admin**. Org owners
 are admin on every project automatically.
 

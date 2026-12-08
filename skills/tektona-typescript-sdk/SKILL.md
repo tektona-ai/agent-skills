@@ -1,6 +1,6 @@
 ---
 name: tektona-typescript-sdk
-description: Use when Tektona is driven from TypeScript or JavaScript code with the `@tektona/sdk` package, rather than from a shell. Covers the `Tektona` client and its scope, sandboxes created from code, sandbox templates (create, build, logs, tags, versions, org and platform references), processes and their streamed output, files, git and file watches (`sandbox.files`, `sandbox.git`), preview URLs, SSH and VNC access tokens, secrets, egress policies and the egress settings, the policies and repositories of a sandbox, pagination, and typed errors. For the `tektona` command line, use the `tektona-cli` skill instead.
+description: Use when Tektona is driven from TypeScript or JavaScript code with the `@tektona/sdk` package, rather than from a shell. Covers the `Tektona` client and its scope, sandboxes created from code, sandbox templates (create, build, logs, tags, versions, org and platform references), processes and their streamed output, files, git and file watches (`sandbox.files`, `sandbox.git`), preview URLs, SSH and VNC access tokens, secrets, the repositories and egress decisions of a sandbox, pagination, and typed errors. For the `tektona` command line, use the `tektona-cli` skill instead.
 ---
 
 # Tektona TypeScript SDK
@@ -24,61 +24,36 @@ management, `tektona ssh` and file copy. Use `tektonactl` for computer use *insi
 **This is the most important rule when you wire up a sandbox. Read it before you
 reach for `env`.**
 
-> **Anything sensitive → a secret + an `inject` rule of an egress policy.
-> Everything else → `env` in the create body.**
+> **Anything sensitive → a secret. Everything else → `env` in the create body.**
 
 An `env` value is **visible inside the sandbox**, so agent code can read and leak
-it. A secret is injected as an HTTP header at the egress boundary and **never
-enters the sandbox**. Reserve `env` for non-secret config — model names, base
-URLs, feature flags, `NODE_ENV` — and for a value a tool needs raw in-process for
-non-HTTP use.
+it. A secret never enters the sandbox as an `env` value. Reserve `env` for
+non-secret config — model names, base URLs, feature flags, `NODE_ENV` — and for a
+value a tool needs raw in-process for non-HTTP use.
 
-**Canonical example — an Anthropic API key for a coding agent.** The key is a
-header to a known host, so it goes in a secret. The model name is not sensitive,
-so it goes in `env`:
+**Canonical example — an Anthropic API key for a coding agent.** The key goes in a
+secret. The model name is not sensitive, so it goes in `env`:
 
 ```ts
-// SECRET — never enters the sandbox; injected at the egress boundary
+// SECRET — never an env value in the sandbox
 await tek.secret.create({
   key: 'anthropic',
   scope: 'project',            // 'org' | 'project' | 'personal'
   type: 'generic',             // 'generic' | 'aws' | 'basic' | 'github_app' | 'oauth2_client_credentials' | 'oauth2_refresh_token'
   value: process.env.ANTHROPIC_API_KEY!,
-  destinations: [{ hosts: ['api.anthropic.com'], ports: [443] }], // required: a secret without it is never injected
-})
-
-// The POLICY that carries the injection rule. Once, by a project admin.
-await tek.egressPolicy.create({
-  name: 'anthropic',
-  endpoints: [{
-    hosts: ['api.anthropic.com'],
-    protocols: ['https'],
-    access: 'allow',
-    inject: [{ headers: { 'x-api-key': '${secret:anthropic}' } }],
-  }],
-  // no attach: any writer of the project names it at create or attaches it later
+  destinations: [{ hosts: ['api.anthropic.com'], ports: [443] }], // required: names where the secret can go
 })
 
 const sandbox = await tek.sandbox.create({
   template: 'tektona/desktop',
-  egress_policies: ['anthropic'],          // ← without it (or a list that has it), nothing is injected
   // ENV — non-secret config, visible in-box (the right place for these)
   env: { ANTHROPIC_MODEL: 'claude-sonnet-4-5' },
   // NOT: env: { ANTHROPIC_API_KEY: '…' }  ← that would expose the key in the box
 })
 ```
 
-**A secret alone injects nothing.** The rule lives in an *egress policy*, and a
-sandbox gets it from the `required` or `default` list of the egress settings, from
-`egress_policies` at create, or from `sandbox.attachEgressPolicies()` later.
-
-A policy has `include`, `require` and `endpoints`. A secret needs
-`destinations`, or Tektona never injects it.
-
-An egress policy says which hosts a sandbox reaches and which credentials the
-gateway adds. A sandbox reaches only what its policies allow. The egress
-settings of the org and the project (`tek.egressPolicy.getSettings()`) list the
-policies that each sandbox gets.
+A secret needs `destinations`. They name the hosts and ports where the secret
+can go.
 
 ## Install
 
@@ -156,7 +131,7 @@ Three asymmetries bite:
 
 | Task | Code |
 |---|---|
-| Create a sandbox | `tek.sandbox.create({ template, resources, env, egress_policies, git_repositories })` |
+| Create a sandbox | `tek.sandbox.create({ template, resources, env, git_repositories })` |
 | Create with a request timeout | `tek.sandbox.create(body, { timeoutMs: 120_000 })` |
 | Template: create / build / poll | `tek.template.create({ metadata: { name } })` / `tek.template.build({ template, build: { image, steps }, tag })` / `tek.template.getBuild(id)` |
 | Template: read / list | `tek.template.get('my-app' \| 'org/my-app' \| 'tektona/desktop')` / `tek.template.list({ scope: 'org' })` |
@@ -176,11 +151,7 @@ Three asymmetries bite:
 | Lifecycle config | `sandbox.getLifecycleConfig()` / `sandbox.updateLifecycleConfig({ auto_pause_after: '15m' })` |
 | State history | `sandbox.listTransitions({ limit: 20 })` / `sandbox.listAllTransitions()` |
 | Listening ports | `sandbox.listPorts()` |
-| Egress policies of a sandbox | `sandbox.listEgressPolicies()` / `.attachEgressPolicies([...])` / `.detachEgressPolicies([...])` |
-| Egress of a sandbox: view and decisions | `sandbox.inspectEgress({ type: 'network' \| 'git' \| 'dns', host })` (with `readiness`) / `sandbox.listEgressDecisions({ limit })` (refusals only) |
-| Add a rule to one sandbox | `sandbox.addInlineEgressRule(block)` (an endpoint block) |
-| Add a block and its personal secret | `sandbox.setupEgress({ block, secret: { key, value } }, { requireReady: true })` (sandbox owner; block grammar is an endpoint) |
-| Attach only if ready | `sandbox.attachEgressPolicies([...], { requireReady: true })` |
+| Egress decisions of a sandbox | `sandbox.listEgressDecisions({ limit })` (refusals only) |
 | Repositories of a sandbox | `tek.sandbox.listGitRepositories(id)` / `.addGitRepository(id, { repository, access })` / `.removeGitRepository(id, ref)` / `.removeGitRepositorySet(id)` |
 | Share / unshare | `sandbox.share({ share_type: 'use' \| 'manage' })` / `sandbox.unshare()` |
 | Transfer ownership | `sandbox.transfer({ to: 'user@example.com', reason: 'handover' })` |
@@ -202,18 +173,8 @@ Three asymmetries bite:
 | Toggle autostart | `handle.setAutostart(false)` / `sandbox.process.setAutostart(ref, false)` |
 | Secrets | `tek.secret.list({ folder, q, key })` / `.create(body)` / `.update(id, body)` / `.delete(id)` |
 | Where a secret can go | `tek.secret.create({ ..., destinations, requests })` / `.setAuthorization(id, { destinations, requests, authorization_epoch })` (replaces both; stale epoch: `ConflictError`) |
-| Confirm an org secret (org admin) | `tek.secret.confirm(id, { authorization_epoch })`; org `projects` list decides which sandboxes use it |
-| Destinations a policy wants | `tek.secret.listPendingDestinations({ scope })` / `tek.egressPolicy.secretSuggestions({ policy, key, scope })` |
+| Destinations that wait for a secret | `tek.secret.listPendingDestinations({ scope })` |
 | Secret folders | `list()` returns `Page<SecretListEntry>`: `{ kind: 'folder' \| 'secret', name, secret? }`, folders first. `entry.secret` holds the `Secret`. `folder: 'payments/live'` lists one level; `q` searches keys at every depth; `key` finds one exact key |
-| Egress policies | `tek.egressPolicy.list()` / `.create(body)` / `.get(name)` / `.update(name, { ...body, revision })` / `.delete(name)` |
-| Org-scoped policies | `tek.egressPolicy.listOrgScoped()` and the other `*OrgScoped` methods |
-| Built-in policies (read-only) | `tek.egressPolicy.listBuiltin()` / `.getBuiltin('tektona/dev')` |
-| Check a save, write nothing | `tek.egressPolicy.create(body, { dryRun: true })` (also `update` and `*OrgScoped`) |
-| Rollout status of a policy | `tek.egressPolicy.getStatus(name)` (project admin) / `.getStatusOrgScoped(name)` (org owner) |
-| Deleted policies | `tek.egressPolicy.listDeleted()` (project) / `.listDeletedOrgScoped()` (org): each with the `id` that restore takes |
-| Restore a deleted policy | `tek.egressPolicy.restore(policyId)` (ID or `deleted:<id>`) |
-| Your egress changes | `tek.egressPolicy.listNotifications()` / `.listAllNotifications()` |
-| Egress settings | `tek.egressPolicy.getSettings()` / `.updateSettings({ ...settings, revision })` (`*OrgScoped` for the org) |
 | Orgs | `tek.org.list()` / `.get(org)` / `.create()` / `.update()` / `.listMembers(org)` |
 | Projects | `tek.project.list()` / `.get(name)` / `.create()` / `.update()` / `.delete()` |
 | Projects across every org | `tek.project.listForUser()` / `.listAllForUser()` |
@@ -224,9 +185,8 @@ Three asymmetries bite:
 
 **Most `list()` calls return one `Page<T>`** — `{ items, hasMore, nextCursor,
 totalCount }` — and pair with a `listAll()` async iterator that walks the pages.
-Four return a **plain array** and have no `listAll`: `tek.region.list()`,
-`sandbox.process.list()`, `sandbox.listPorts()` and
-`tek.egressPolicy.listBuiltin()`. Reading
+Three return a **plain array** and have no `listAll`: `tek.region.list()`,
+`sandbox.process.list()` and `sandbox.listPorts()`. Reading
 `.items` off the array-returning ones gives `undefined`.
 
 `sandbox.list` needs an org and narrows to a project when one is set. A per-call
@@ -238,8 +198,7 @@ construct a client with `org` only.
 
 The rule is mechanical:
 
-- **A request body is the wire type — snake_case.** `egress_policies`,
-  `auto_pause_after`, `share_type`, `start_desktop`, `max_log_bytes`.
+- **A request body is the wire type — snake_case.** `auto_pause_after`, `share_type`, `start_desktop`, `max_log_bytes`.
 - **SDK-owned options and instance fields are camelCase.** `timeoutMs`,
   `preventAutoPause`, `timeoutSeconds`, `maxLogBytes`,
   `nextCursor`, `hasMore`.
@@ -247,14 +206,14 @@ The rule is mechanical:
 ```ts
 const sandbox = await tek.sandbox.create({
   template: 'tektona/desktop',
-  egress_policies: ['tektona/open'],      // body → snake_case
+  auto_pause_after: '15m',                // body → snake_case
   resources: { cpu: 2, memory: 4, disk: 20 },  // cores, GiB, GiB
 })
 ```
 
 Getting it wrong fails loudly, in one of two places. A body written **inline** as
 an object literal gets TypeScript's excess-property check, so
-`egressPolicies` does not compile and the error names the correct field.
+`autoPauseAfter` does not compile and the error names the correct field.
 That check does not fire when the body arrives as a **variable**, and there is no
 compiler at all in plain JavaScript — but the API schema sets
 `additionalProperties: false`, so the request is rejected with **422** and the
@@ -499,8 +458,8 @@ missing scope or an out-of-range preview TTL. Those instances carry no
 loop for 429 and for transient 5xx, keyed on `err.retryAfterMs` where it is set.
 
 **Delete calls are idempotent.** `sandbox.delete`, `secret.delete`,
-`project.delete`, `repository.delete`, `registry.delete`, `gitCredential.delete`,
-`egressPolicy.delete` and `preview.revoke` all swallow a 404 — a
+`project.delete`, `repository.delete`, `registry.delete`, `gitCredential.delete`
+and `preview.revoke` all swallow a 404 — a
 second delete resolves cleanly instead of throwing.
 
 **Control when a sandbox pauses, wakes, and is deleted.** By default a sandbox
@@ -719,12 +678,6 @@ detail rather than a typed `TektonaError`.
   as a scope question first.
 - **Export `TEKTONA_API_KEY`, or use `tektona env -- <command>` / `eval "$(tektona env)"`.** The SDK
   ignores the CLI's stored credentials and its `.tektona/config.json`.
-- **Check the egress policies before you expect egress.** A sandbox reaches only
-  what its policies allow. Pass `egress_policies: ['tektona/open']` at create
-  when you need open egress, or list the project's policies
-  with `tek.egressPolicy.list()` to find one that allows what you need.
-  `tektona/open` reaches every public host, so code in the sandbox can send
-  data anywhere.
 - **Address a sandbox by its full 26-character ULID.** A prefix is rejected.
 - **A `Sandbox` is a snapshot.** Re-`get` it when the state matters.
 - **Resume before you re-attach.** Only `process.run` / `process.start` wake a
@@ -741,7 +694,7 @@ detail rather than a typed `TektonaError`.
   `LoggingDisabledError`. An omitted value and an explicit `0` are different.
 - **Roles decide what a 403 means.** A project **writer** creates and operates
   sandboxes, and can *use* a secret without seeing its value. Project-level
-  material — shared secrets, git credentials, egress policies,
+  material — shared secrets, git credentials,
   registries, project settings — needs project **admin**.
 - **A sandbox is private by default.** `sandbox.list()` shows your own unless you
   pass `scope: 'shared'` or `'all'`. Sharing exposes the sandbox **screen**.
