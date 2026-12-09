@@ -12,7 +12,7 @@ Read this to clone a repo in a sandbox: register the repository, add it to the s
 | Change a repository (unset flags keep their value) | `tektona git-repository update <name-url-or-id> [--name <n>] [--url <u>] [--default-branch <b>] [--default]` |
 | Remove a repository | `tektona git-repository rm <name-url-or-id>` |
 | List git credentials | `tektona git-credential ls` (alias `gitcred`) `[--scope all\|project\|personal]` |
-| Create a git credential (token via stdin) | `tektona git-credential create --name <slug> --display-name <label> --forge github\|gitlab\|forgejo --scope project\|personal --repo <url-name-or-id>` |
+| Create a git credential (token via stdin) | `tektona git-credential create --name <slug> --display-name <label> --forge github\|gitlab\|forgejo\|gitea\|codeberg --scope project\|personal --repo <url-name-or-id>` |
 | Update a git credential (token via stdin if piped, else kept) | `tektona git-credential update <name> --scope ... [--display-name <l>] [--forge ...] [--repo <url-name-or-id>]` |
 | Delete a git credential | `tektona git-credential rm <name> --scope ...` |
 
