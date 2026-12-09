@@ -17,7 +17,11 @@ A secret value never enters the sandbox: the egress gateway injects it.
 | Task | Command |
 |---|---|
 | Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: the latest refusals, with policy, revision and code; `--follow` prints each decision, allowed or refused, from now on |
-| Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`); `rm --upgrade-set` removes the upgrade mark |
+| Egress block of a sandbox | `tektona sandbox egress get <sandbox> > egress.yaml`, edit, then `tektona sandbox egress apply <sandbox> -f egress.yaml` |
+| Test a request before a change | `tektona egress simulate <url\|git fetch <repo>\|tcp host:port\|dns name> [--egress-file egress.yaml] [--draft policy.yaml]` |
+| Policies, sets, guardrails (admins) | `tektona egress policy\|policy-set ls\|get\|rm\|history`; `tektona egress guardrail get\|history\|stats`; `tektona egress apply -f <file> --reason <text>` |
+| Refusals waiting for an admin | `tektona egress approval ls [--sandbox <sandbox>]`; `approval reject <number> --reason <text>` |
+| Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`) |
 | Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org] [--projects all\|<p,...>] [--destination host:443]...` |
 | Hosts that a secret refused | `tektona secret pending`; `pending confirm <key> [<host:port>...] --scope <s>` |
 | Set an AWS credential (secret key via stdin) | `tektona secret set <key> --type aws --aws-access-key-id AKIA...` (both halves rotate together) |
@@ -28,17 +32,19 @@ A secret value never enters the sandbox: the egress gateway injects it.
 
 ## Which policies a sandbox gets
 
-A sandbox gets the `default` policies of its project, unless you pass
-`--no-default-egress-policies`:
+A sandbox gets the `default` lists of its org and project and the policies of
+its template. The guardrails of the platform, the org and the project always apply.
+A policy only opens hosts; a guardrail only takes access away.
 
 ```sh
-tektona sandbox create go-dev                                   # default policies
-tektona sandbox create go-dev --no-default-egress-policies
+tektona sandbox create go-dev                                   # default lists + template policies
+tektona sandbox create go-dev --egress-policy jira --egress-policy-set frontend-agent
+tektona sandbox create go-dev --no-default-egress-policies --no-template-egress-policies
 tektona sandbox create go-dev --git-repository app --git-repository docs=fetch
 ```
 
-A template names the policies of its build sandbox in `spec.build.egressPolicies`
-(no `default` policy applies there).
+A template names policies, never a set, in `spec.sandbox.egressPolicies` and
+`spec.build.egressPolicies` (no `default` list applies to a build).
 
 ## Secrets
 

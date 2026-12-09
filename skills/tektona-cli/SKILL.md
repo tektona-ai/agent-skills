@@ -21,7 +21,7 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 | Create, wait, desktop/VNC, screenshot, fork, tags, pause/resume, lifecycle, sharing, ownership, CPU/memory/disk use and spikes | [references/sandboxes.md](references/sandboxes.md) |
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository, add it to the sandbox, add a git credential | [references/git.md](references/git.md) |
-| Secrets, the gateway decisions of a sandbox, AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
+| Secrets, the egress of a sandbox (policies, guardrails, simulate, gateway decisions), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
 | Manage your project with checked-in configs (Tektona as code): create a sealed secret file (`manifest init secret`), change its value (`manifest seal <file>`), plan and apply YAML manifests with `tektona manifest` | [references/egress-and-secrets.md#manifests-as-code](references/egress-and-secrets.md#manifests-as-code) |
 
 Read the reference for the task before you run commands that are not shown

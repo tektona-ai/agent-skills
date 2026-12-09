@@ -152,7 +152,7 @@ Three asymmetries bite:
 | State history | `sandbox.listTransitions({ limit: 20 })` / `sandbox.listAllTransitions()` |
 | Listening ports | `sandbox.listPorts()` |
 | Egress decisions of a sandbox | `sandbox.listEgressDecisions({ limit })` (refusals only) |
-| Repositories of a sandbox | `tek.sandbox.listGitRepositories(id)` / `.addGitRepository(id, { repository, access })` / `.removeGitRepository(id, ref)` / `.removeGitRepositorySet(id)` |
+| Repositories of a sandbox | `tek.sandbox.listGitRepositories(id)` / `.addGitRepository(id, { repository, access })` / `.removeGitRepository(id, ref)` |
 | Share / unshare | `sandbox.share({ share_type: 'use' \| 'manage' })` / `sandbox.unshare()` |
 | Transfer ownership | `sandbox.transfer({ to: 'user@example.com', reason: 'handover' })` |
 | SSH credentials | `sandbox.ssh.access()` → `{ url, token, ssh_host, ssh_port, ssh_ports? }` |
