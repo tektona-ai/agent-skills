@@ -18,7 +18,7 @@ A secret value never enters the sandbox: the egress gateway injects it.
 |---|---|
 | Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: the latest refusals, with policy, revision and code; `--follow` prints each decision, allowed or refused, from now on |
 | Egress block of a sandbox | `tektona sandbox egress get <sandbox> > egress.yaml`, edit, then `tektona sandbox egress apply <sandbox> -f egress.yaml` |
-| Test a request before a change | `tektona egress simulate <url\|git fetch <repo>\|tcp host:port\|dns name> [--egress-file egress.yaml] [--draft policy.yaml]` |
+| Test a request before a change | `tektona egress simulate <url\|git fetch <repo>\|tcp host:port\|dns name> [--egress-file egress.yaml] [--draft policy.yaml]`; exit status 2 = refused, 0 = allowed, 1 = error |
 | Policies, sets, guardrails (admins) | `tektona egress policy\|policy-set ls\|get\|rm\|history`; `tektona egress guardrail get\|history\|stats`; `tektona egress apply -f <file> --reason <text>` |
 | Refusals waiting for an admin | `tektona egress approval ls [--sandbox <sandbox>]`; `approval reject <number> --reason <text>` |
 | Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`) |
