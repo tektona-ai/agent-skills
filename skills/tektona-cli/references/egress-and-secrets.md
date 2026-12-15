@@ -1,115 +1,276 @@
 # Secrets and sandbox egress
 
-A secret value never enters the sandbox: the egress gateway injects it.
-`tektona sandbox egress decisions` shows what the gateway decided for a sandbox.
+A destination limits where Tektona can send a secret. It grants no access and adds no header.
+A policy grants access. Its `http.inject` list tells the gateway which credentials to add.
+Trust the upstream first. It receives the credential and can disclose it.
 
-## Contents
+## Test a personal Anthropic key
 
-- Commands
-- Which policies a sandbox gets
-- Secrets
-- AWS: a signature, not a header
-- TLS trust
-- Manifests as code
+Use Bash, jq and a fresh directory in a test project. This example needs project Admin for the shared policy.
+A Writer can use the [inline alternative](#change-one-sandbox) on their own sandbox.
+Each owner who attaches the shared policy uses their own personal key.
 
-## Commands
+Check the context and both names first. Stop on any error or if either name exists.
+Both `secret set` and `egress apply` can overwrite data. Use a project with no concurrent edits.
 
-| Task | Command |
+```bash
+tektona ctx show
+tektona secret ls --scope personal --query anthropic
+tektona egress policy ls
+```
+
+Supply `ANTHROPIC_API_KEY` from your local secret store. Keep shell traces off.
+Run each block in the same shell. Stop if a command fails or the result differs.
+
+```bash
+set +x
+printf '%s' "${ANTHROPIC_API_KEY:?}" | tektona secret set anthropic --scope personal \
+  --destination api.anthropic.com:443 --no-input
+tektona secret describe anthropic --scope personal -o json
+```
+
+Check the destination. Quote the delimiter to keep the secret reference literal.
+This test permits only the model list.
+
+```bash
+cat > anthropic.yaml <<'POLICY'
+apiVersion: tektona.ai/v1
+kind: EgressPolicy
+metadata: {name: anthropic-test}
+spec:
+  allow:
+    - hosts: [api.anthropic.com]
+      http:
+        schemes: [https]
+        requests: [{methods: [GET], paths: [/v1/models]}]
+        inject:
+          - headers:
+              x-api-key: '${secret:personal:anthropic}'
+POLICY
+printf '%s\n' 'policies: [{policy: anthropic-test}]' > sandbox.yaml
+tektona egress simulate https://api.anthropic.com/v1/models \
+  --header 'anthropic-version: 2023-06-01' --egress-file sandbox.yaml --draft anthropic.yaml
+status=0
+tektona egress simulate https://api.anthropic.com/v1/messages --method POST \
+  --egress-file sandbox.yaml --draft anthropic.yaml || status=$?
+printf 'Expected refusal (2), got %s\n' "$status"
+```
+
+Expect `allowed` and an `inject` line for `anthropic`, then refusal with status 2.
+If both checks pass, save the policy and attach it to a new sandbox.
+
+```bash
+tektona egress apply -f anthropic.yaml
+ID=$(tektona sandbox create tektona/sandbox-base --no-default-egress-policies \
+  --no-template-egress-policies --egress-policy anthropic-test -o json | jq -er .id)
+tektona sandbox egress get "$ID"
+tektona ssh "$ID" -- 'curl -sS -o /dev/null -w "%{http_code}\n" -H "anthropic-version: 2023-06-01" https://api.anthropic.com/v1/models'
+```
+
+Expect HTTP 200. Never send the key to the sandbox or use an echo service.
+For 401, check the key and the injection.
+For 403, check [gateway decisions](#diagnose-a-refusal) before provider permissions.
+For TLS errors, check [CA trust](#tls-trust).
+
+Delete only resources that this test created. Check that nobody else uses the policy or key.
+
+```bash
+tektona sandbox delete "${ID:?}" -y
+tektona egress policy rm anthropic-test
+tektona secret rm anthropic --scope personal
+```
+
+## Change one sandbox
+
+A Writer or Admin with sandbox write access can replace its egress block.
+Export it first with `tektona sandbox egress get "$ID" > current.yaml`.
+Keep the revision, entry IDs and all grants that you still need.
+This example shows the block format. Omit the outer `spec`.
+
+```yaml
+policies:
+  - set: model-tools
+  - policy: org/docs
+inlinePolicy:
+  allow:
+    - hosts: [api.anthropic.com]
+      http:
+        schemes: [https]
+        requests: [{methods: [GET], paths: [/v1/models]}]
+        inject:
+          - headers: {x-api-key: '${secret:personal:anthropic}'}
+inlineGuardrail:
+  destinations:
+    - deny: {hosts: [example.com]}
+```
+
+For the Writer test, store the personal key as above. Use the same sandbox creation command without `--egress-policy anthropic-test`.
+Export the new sandbox block.
+Add only `inlinePolicy` to its export. Repeat the simulations with `--egress-file current.yaml` and omit `--draft`.
+Run `tektona sandbox egress apply "$ID" -f current.yaml`. Repeat the HTTP check. Skip shared policy cleanup.
+
+Inline injection accepts exact hosts and personal secrets only. Inline guardrails accept only `destinations`.
+An entry without an ID counts as new. An edit makes you its author.
+Check warnings for partial or full suspension. If another user removes a guard, review the new access.
+Only the owner can confirm a suspended injection with `--confirm-inject <entry-id>` on sandbox apply. Repeat the flag per entry.
+
+## Shared policies, sets and guardrails
+
+Project Admins manage project objects. Org Owners and Admins manage org objects.
+Use `tektona egress apply -f FILE --reason "Explain the change"` for one document at a time.
+The default level is the current project. Use `--level org` or specify `metadata.scope` as `org/ORG` or `project/ORG/PROJECT`.
+Do not combine a file scope with `--level`. Only updates retain the reason.
+
+A set includes policies only. Plain names select the document level. Use `org/name` or `tektona/name` across levels.
+
+```yaml
+apiVersion: tektona.ai/v1
+kind: EgressPolicySet
+metadata: {name: model-tools}
+spec:
+  include: [anthropic-test]
+```
+
+Policy grants add up. Platform, org, project and sandbox guardrails all restrict access.
+Every ceiling (`allowOnly`) and condition (`require`) must pass. Any enforced `deny` blocks access.
+Test this draft with `--draft`. A save replaces the entire guardrail at that level.
+
+```yaml
+apiVersion: tektona.ai/v1
+kind: EgressGuardrail
+spec:
+  destinations:
+    - deny: {hosts: [example.com]}
+      mode: audit
+```
+
+**Safe updates.** Export the same object with `get` before each edit, also for settings and sandbox blocks.
+Keep `# revision: N` and each `id`. Without the comment, the CLI reads the latest revision and can overwrite concurrent edits.
+On HTTP 409, export again. Reconcile the changes and repeat the tests before another apply.
+
+- Use `tektona egress policy ls`, `get REF`, `history REF [REVISION]` or `rm REF`. Substitute `policy-set` for sets.
+  History with a revision shows the diff. Deletion leaves the last revision on prior references.
+  To revoke a policy, apply `spec: {}` first. Detach a set before deletion.
+- Use `tektona egress guardrail get` or `history [REVISION]` with `--level project|org|system`.
+  Org members can read the system guardrail. Only the operator can change it.
+- Use `tektona egress guardrail stats --level project --days 7` for refusals, audit matches and exceptions.
+  Admins can select project or org and 1–90 days.
+
+## Defaults and templates
+
+New sandboxes get org defaults, project defaults, template policies, then explicit sets and policies.
+Repeat `--egress-policy-set NAME` and `--egress-policy NAME` at creation.
+`--no-default-egress-policies` and `--no-template-egress-policies` omit the respective lists. Guardrails still apply.
+
+Export with `tektona egress settings get --level project > settings.yaml`.
+Edit the complete list. For example, use the set above after you save it.
+
+```yaml
+default:
+  - set: model-tools
+```
+
+Run `tektona egress settings apply --level project -f settings.yaml --reason "Select model tools"`.
+Only new sandboxes get the change. Revision 0 selects the first save. `default: []` clears the list.
+Only org entries accept `skipFor: {projects: [contractor]}`. Use `--level org` for both commands.
+[Template builds](templates.md) get no default list.
+
+## Simulation
+
+`tektona egress simulate` takes one request. Use separate shell arguments for each word.
+
+| Request | Arguments |
 |---|---|
-| Latest gateway decisions | `tektona sandbox egress decisions <sandbox> [--limit N]`: the latest refusals, with policy, revision and code; `--follow` prints each decision, allowed or refused, from now on |
-| Egress block of a sandbox | `tektona sandbox egress get <sandbox> > egress.yaml`, edit, then `tektona sandbox egress apply <sandbox> -f egress.yaml` |
-| Test a request before a change | `tektona egress simulate <url\|git fetch <repo>\|tcp host:port\|dns name> [--egress-file egress.yaml] [--draft policy.yaml]`; exit status 2 = refused, 0 = allowed, 1 = error |
-| Policies, sets, guardrails (admins) | `tektona egress policy\|policy-set ls\|get\|rm\|history`; `tektona egress guardrail get\|history\|stats`; `tektona egress apply -f <file> --reason <text>` |
-| Refusals waiting for an admin | `tektona egress approval ls [--sandbox <sandbox>]`; `approval reject <number> --reason <text>` |
-| Repositories of a sandbox | `tektona sandbox git-repository ls\|add\|rm <sandbox> [<ref>[=fetch\|push]]...` (alias `git-repo`) |
-| Set a secret (upsert; value via stdin) | `tektona secret set <key> [--scope project\|personal\|org] [--projects all\|<p,...>] [--destination host:443]...` |
-| Hosts that a secret refused | `tektona secret pending`; `pending confirm <key> [<host:port>...] --scope <s>` |
-| Set an AWS credential (secret key via stdin) | `tektona secret set <key> --type aws --aws-access-key-id AKIA...` (both halves rotate together) |
-| Set a Basic credential (password via stdin) | `tektona secret set <key> --type basic --username <name>` (both halves rotate together) |
-| List secrets (keys only) | `tektona secret ls [folder] [--query TEXT] [--scope all\|project\|personal\|org]` |
-| Delete a secret | `tektona secret rm <full-key> [--scope ...]` |
-| List, rotate or retire sealing keys | `tektona project sealing-key ls\|rotate\|retire <keyId>` (alias `sk`); `tektona org sealing-key ...` for the org key. Rotate and retire need admin |
+| HTTP or HTTPS URL | `https://example.com/path` with optional `--method POST` (default GET) and repeatable `--header 'Name: value'` |
+| Git | `git fetch HOST/OWNER/REPO [REF]` or `git push HOST/OWNER/REPO [REF]` |
+| Connection | `tcp HOST:PORT` or the same with `udp`, `https` or `http` |
+| DNS | `dns HOST` |
 
-## Which policies a sandbox gets
+Any project reader can simulate up to 30 times per minute. You own the simulated sandbox.
+`--egress-file FILE` supplies the sandbox block. The simulator adds no defaults.
+Repeat `--draft FILE` to replace objects by scope and name for this test.
+`--level org` omits the project. `--template-build` applies build exceptions.
+For private address checks, supply `--resolves-to IP` except for DNS.
+The simulator checks no live DNS answer, body or upstream. It records an audit event and no gateway decision.
+Exit 0 means allow, even for an audit match. Exit 2 means refusal. Exit 1 means error.
 
-A sandbox gets the `default` lists of its org and project and the policies of
-its template. The guardrails of the platform, the org and the project always apply.
-A policy only opens hosts; a guardrail only takes access away.
+## Diagnose a refusal
 
-```sh
-tektona sandbox create go-dev                                   # default lists + template policies
-tektona sandbox create go-dev --egress-policy jira --egress-policy-set frontend-agent
-tektona sandbox create go-dev --no-default-egress-policies --no-template-egress-policies
-tektona sandbox create go-dev --git-repository app --git-repository docs=fetch
+- Run `tektona sandbox egress decisions "$ID" --limit 20` for recent refusals, resets and audit events.
+  The default is 50, maximum 500. Tektona retains records for 14 days.
+  For live allows and refusals, start `--follow` before the retry. Check the policy, revision, rule and code.
+  Allow about five seconds for changes. For repeated DNS refusals, wait 60 seconds.
+- For `credential_missing`, check the owner, scope and key. For `credential_not_permitted`, check every host and HTTPS port in the entry.
+  Split entries if the secret covers only some hosts. Check the request limits and org project list.
+  Run `tektona secret pending --scope personal`. Only after you verify the host, run
+  `tektona secret pending confirm anthropic api.anthropic.com:443 --scope personal`.
+  This expands the destination list. It adds no policy.
+- Check `tektona egress approval ls --level project`. Level admins can select project or org.
+  With sandbox write access, substitute `--sandbox "$ID"` for `--level`. Add `--all` for past entries.
+  To approve, apply the narrow policy change or guardrail exception with `--reason "approved #12"` and retry the request.
+  To reject, use `tektona egress approval reject 12 --level project --reason "Untrusted host"`.
+  Open entries expire after seven days. Rejection suppresses that destination for that queue owner for seven days.
+
+## Secret types and lifecycle
+
+Use `tektona secret set KEY --scope SCOPE --type TYPE` with the value on stdin.
+Project Writers and Admins manage their personal secrets. Project Admins manage project secrets (the default scope).
+Org Owners and Admins manage org secrets. A new org key permits no project unless you pass `--projects all` or a list like `--projects shop,billing`.
+Use `tektona secret projects KEY shop,billing` to replace the list without rotation. Use `""` to clear it.
+
+In project policies, a bare key selects personal, then project, then eligible org.
+`shared:KEY` skips personal. Prefix a key with `personal:`, `project:` or `org:` to fix its scope.
+After transfer, personal references use the new owner.
+
+| Type | Stdin and options | HTTPS injection |
+|---|---|---|
+| `generic` (default) | Token | `bearer: KEY` or a header template as above |
+| `basic` | Password and `--username NAME` | `basic: KEY` |
+| `aws` | Secret access key and `--aws-access-key-id ID` | `awsSigv4` below |
+| `github-app` | PEM private key and app and installation IDs | [Git credential only](git.md#github-app) |
+| `oauth2-client-credentials` | Client secret, `--client-id ID` and `--token-url URL` or `--entra-tenant TENANT` | `bearer: KEY` |
+| `oauth2-refresh-token` | Dedicated refresh token and `--client-ref org:app`, or public client `--client-id ID --token-url URL` | `bearer: KEY` |
+
+- Repeat `--destination host:443` for the complete list. A new secret without destinations cannot supply an HTTP header.
+  Rotation preserves omitted destinations and org projects. For Basic and AWS, rotate both parts together.
+  Tektona stops use of the old version within 60 seconds.
+- Use `tektona secret ls [folder]` for one level or `--query TEXT` across folders.
+  Use the full key, such as `payments/live/token`, for `set`, `describe`, `history`, `refresh` and `rm`.
+  Specify the scope. Check `describe -o json` for destinations and state.
+- For OAuth, repeat `--oauth-scope SCOPE`. For an app that only supports refresh tokens, use `--no-client-credentials-grant` on its client secret.
+  `set --dry-run` stores nothing but can contact the provider. It excludes refresh tokens, `--projects`, `--destination` and `--verify`.
+  `--verify best-effort` permits a save when the provider is unreachable.
+  Use `tektona secret ls --attention` for renewal failures. After a provider fix, use `tektona secret refresh KEY` for OAuth or GitHub Apps.
+  A client without its own grant cannot refresh. For a refresh token conflict (409), retry after one minute.
+  Check `tektona secret history KEY --limit 20` for changes and token exchanges. Only secret managers can use `--verbose` for provider details.
+- Use `required: true` on an inject item to require its application. With `optional: true`, a missing secret permits a request without that item.
+  Never put a credential in fixed header text.
+
+### AWS SigV4
+
+Use a long-term `AKIA` key. Tektona does not accept temporary `ASIA` credentials.
+Check for an unused project key first.
+
+```bash
+printf '%s' "${AWS_SECRET_ACCESS_KEY:?}" | tektona secret set aws-logs --type aws \
+  --aws-access-key-id "${AWS_ACCESS_KEY_ID:?}" --destination search-logs.eu-central-1.es.amazonaws.com:443
 ```
 
-A template names policies, never a set, in `spec.sandbox.egressPolicies` and
-`spec.build.egressPolicies` (no `default` list applies to a build).
+The gateway signs each request. Match the destination, region and service to the endpoint.
+Apply this policy and attach it with `--egress-policy logs-test`.
 
-## Secrets
-
-Stored material referenced by key, never echoed back:
-
-```sh
-tektona secret set anthropic <<<"$KEY"   # upsert from STDIN; default --scope project
-tektona secret set my-tok --scope personal <<<"$TOK"   # only your sandboxes
-tektona secret set org-key --scope org   <<<"$KEY"     # shared across the org
-tektona secret set payments/live/api-key <<<"$KEY"   # a key in the folder payments/live
-tektona secret ls                        # NAME / TYPE / SCOPE / UPDATED — values are NEVER shown
-tektona secret ls payments/live          # one folder level; a folder prints as name/
-tektona secret ls --query live           # every key containing "live", any depth, full keys
-tektona secret ls --scope personal       # filter: all|project|personal|org
-tektona secret rm anthropic              # default --scope project
-tektona secret rm payments/live/api-key  # set and rm always take the full key
+```yaml
+apiVersion: tektona.ai/v1
+kind: EgressPolicy
+metadata: {name: logs-test}
+spec:
+  allow:
+    - hosts: [search-logs.eu-central-1.es.amazonaws.com]
+      http:
+        schemes: [https]
+        inject:
+          - awsSigv4: {secret: 'project:aws-logs', region: eu-central-1, service: es}
 ```
-
-A `/` in a key names a folder: segments of `[a-z0-9][a-z0-9_-]*`, at most 256
-characters in all. Folders are implicit — a folder exists while a secret lies in
-it — and there is no folder rename or delete. To move a secret, set the new key,
-change everything that names the old key, then `rm` the old one. A reference names the full key:
-`payments/live/api-key` or `project:payments/live/api-key`.
-
-`set` is an upsert: a new key is created, an existing one has its value rotated
-in place, live on running sandboxes within seconds and with no recreate.
-
-Scopes run `personal` (only sandboxes you own) → `project` (everyone on the
-project) → `org` (every project in the org). A bare `KEY` reference resolves
-most-specific-first, so a personal value shadows a shared one with no policy change.
-A sandbox uses an org secret only when the secret lists its project:
-`tektona secret set <key> --scope org --projects all|shop,billing`, or later
-`tektona secret projects <key> all|shop,billing|""` (keeps the value). Every
-secret needs destinations.
-
-## AWS: a signature, not a header
-
-An AWS API accepts no static header. It authenticates a request with a SigV4
-signature computed over that request's own method, host, path, query and body,
-so the value that authenticates one request is wrong for the next. No stored
-string can stand in for it, and `--header` cannot reach AWS.
-
-The proxy computes the signature at the egress boundary. The credential never
-enters the sandbox.
-
-### Store the credential
-
-An AWS credential has two halves, and they are one credential:
-
-```sh
-printf '%s' "$AWS_SECRET_ACCESS_KEY" | \
-  tektona secret set aws-logs --scope project \
-    --type aws --aws-access-key-id AKIA...
-```
-
-The access key id is not secret — it travels in cleartext in every signed
-request — so Tektona checks its shape before saving. The secret access key is
-the confidential half and is read from stdin.
-
-Both halves rotate together. A rotation names the new key id **and** the new
-secret access key; naming only one is refused, because a mismatched pair fails
-at AWS and not here.
-
-Use a long-lived key (`AKIA`). A temporary credential (`ASIA`) also needs a
-session token, which Tektona does not carry, so it is refused at save time.
 
 ## TLS trust
 
@@ -134,94 +295,38 @@ A client with yet another trust store fails the handshake. A JVM with its own
 cases. Import the CA explicitly:
 
 ```sh
-tektona ssh <id> -- tektonactl ca cert            # print the live CA, then import it
+tektona ssh "$ID" -- tektonactl ca cert            # print the live CA, then import it
 ```
 
 ## Manifests as code
 
-Manage your project with checked-in configs: keep sealed secrets in YAML in git.
-Apply the files with `tektona manifest apply`. Write commented starter files with
-`tektona manifest init`. Aliases: `i` for `init`, `import` for `apply`.
+`tektona manifest apply` manages sealed `Secret` documents only (`generic` or `aws`).
+It skips `SandboxTemplate`. Use `tektona template build run` for templates.
+Use `tektona egress apply` for policies, sets and guardrails. Settings and sandbox blocks each have their own apply command.
 
-Secrets in a manifest:
+Choose one source per key. A direct `secret set` can make a manifest stale.
+Use a fresh filename and an unused key. Seal for the target context and scope.
 
-```sh
-# Create: seal a value from stdin into a new document (./payments-stripe.secret.tektona.yaml)
-printf %s "$VALUE" | tektona manifest init secret payments/stripe --no-input [--scope org|project|personal] [--type aws --aws-access-key-id AKIA…]
-# Create into a shared file: the path - prints the document, >> appends it
-printf %s "$VALUE" | tektona manifest init secret deploy/token --no-input --scope org - >> secrets.tektona.yaml
-# Change the value of a document in a file; the name is optional when the file holds one Secret
-printf %s "$VALUE" | tektona manifest seal secrets.tektona.yaml payments/stripe --no-input [--scope …] [--aws-access-key-id AKIA…]
-git diff
-tektona manifest apply -f secrets.tektona.yaml
+```bash
+printf '%s' "${VALUE:?}" | tektona manifest init secret payments/stripe --no-input --scope project
 ```
 
-A `Secret` document is `kind: Secret`, `metadata` (`name` = the secret key with `/` folders,
-`scope` = `org`, `project` or `personal`) and `spec` (`type: generic` with block
-`generic.sealedValue`, or `type: aws` with block `aws.accessKeyId` and `aws.sealedValue`).
-The sealed value is safe in git. `init secret` refuses an existing file without `--force`.
-Empty stdin writes a placeholder: run `tektona manifest seal <file>` before `apply`.
-Sealing needs an API key. `init secret` and `seal` seal the value with the sealing key of the
-active org (an `org` document) or the active project (a `project` or `personal` document).
-`--org` and `--project` pick another org or project. Seal for the org and project that apply
-the file. An org or project document sealed for another one stops apply. A personal one is skipped.
-The path `-` prints a document that starts with `---`, so `>> file` keeps the file a valid
-multi-document YAML file.
-`apply` refuses the placeholder `sealedValue: REPLACE_WITH_THE_SEALED_VALUE` (and an empty
-`sealedValue`) and stops the run before any change.
-`seal <file> [name]` keeps the name, scope, type and access key id of the document and
-replaces only `sealedValue`; comments and the other documents stay. Never use `seal` to
-create a document: a name that is not in the file is an error. `--scope` picks between two
-documents with the same name. `--aws-access-key-id` changes the key id of an `aws` secret with the value.
-On a terminal, `init` shows a form and `seal` a picker and a hidden prompt. Agents: pass every
-argument and flag, and use `--no-input`.
-Apply plans secrets on the server: `create`, `update`, `unchanged`, `refused` (the stored
-value is newer; `--allow-rollback` stores it) or `skipped` (a personal document that does not
-open for you: another user's, or yours after a change).
-An org or project document that does not open (renamed, wrong scope, retired key) stops apply before any change.
-`apply` leaves a document with the same seal time as the stored value alone (`unchanged`), so
-apply a whole file again after you change one document.
-Use one source for each key: `secret set` or a manifest, not both. `secret set` gives the stored
-value a new seal time, so the next `apply` of the older document reports `refused`.
-`--prune` deletes generic and aws secrets that no document names, never one with a document,
-and personal secrets only with `--include-personal`. With `--include-personal`, a skipped
-personal document is an error: apply your own files only. 
-**One org document makes `--prune` act on the whole org.** An org `Secret` document makes it
-delete every generic and aws org secret that the input does not name. Other projects use them
-too. Keep the org documents in one file or directory, and prune them only from there.
+Under `spec`, add `destinations: [{hosts: [api.stripe.com], ports: [443]}]`.
+Optional `requests` restricts use further. For org secrets, add `projects` (a list or `all`).
+Attach a separate policy for injection. Commit only sealed values.
 
-`-f` takes a file, a directory (recursive) or `-` for stdin. Each document has
-`apiVersion: tektona.ai/v1`, `kind` (`Secret`), `metadata` and `spec`.
-Keys use camelCase.
-Without `--prune`, `apply` never deletes a resource.
-With `--prune`, `apply` also deletes the resources the files do not name.
-A text field keeps the text as you write it, quoted or not: `010`, `1.0` and `yes` stay text. A null list item and a tag other than `!!str` are errors.
-The plan shows one row per resource.
-`apply` skips `kind: SandboxTemplate` documents and prints one `skipped` line for each.
-Before any create, update or delete, `apply` prints the plan and asks (default No). Without a
-terminal, or with `--no-input`, the run stops before any change unless you pass `--yes` (`-y`).
-A plan without a change does not ask.
-Before you use `--prune`, check this list:
-- Run `--dry-run` first and read every `delete` row and every `!` line.
-- `-f` can repeat. Name every file that holds a resource you keep.
-- `--prune` is an error after a skipped symlinked directory or a skipped template over 1 MiB.
-- A document is at most 1 MiB, and an input is at most 8 MiB.
-- `apply` refuses aliases, merge keys and null keys.
-
-### Apply manifests in CI
-
-```sh
-# TEKTONA_API_KEY comes from the CI secret store. TEKTONA_ORG and TEKTONA_PROJECT
-# (or --org and --project) pick the target.
-export TEKTONA_ORG=acme-corp TEKTONA_PROJECT=backend
-tektona manifest apply --no-input -f secrets.tektona.yaml --dry-run
-tektona manifest apply --no-input -f secrets.tektona.yaml --yes
+```bash
+tektona manifest apply --no-input -f payments-stripe.secret.tektona.yaml --dry-run
+# After plan review
+tektona manifest apply --no-input -f payments-stripe.secret.tektona.yaml --yes
 ```
 
-- Name each file or directory with `-f`. Do not use `-f .`: it reads every YAML file of the
-  repository, and a file that is not a manifest (a CI config, for example) stops the run.
-- Run `--dry-run` first, and stop the job when the plan is wrong. Without `--yes`, a plan with a
-  change stops the whole run in CI, with no change.
-- Add `--prune` only when a person reviewed the dry run of that prune.
-- The key needs project admin for project documents, writer for personal
-  documents, and org Owner or Admin for org documents.
+- To rotate, pipe the new value to `tektona manifest seal payments-stripe.secret.tektona.yaml payments/stripe --no-input`.
+  For AWS, pass `--aws-access-key-id ID` with the new secret key. Repeat the plan and apply.
+- Empty stdin at init creates a placeholder. Seal it before apply.
+  For keys, use `tektona project sealing-key ls` or `tektona org sealing-key ls`. Admins can `rotate` or `retire KEY_ID`.
+- Check every plan. A newer stored value gives `refused` unless you allow rollback with `--allow-rollback`.
+  An unreadable personal document gives `skipped`. An unreadable org or project document stops apply.
+- Repeat `-f` for files or directories. Review a dry run with the exact flags before any prune.
+  `--prune` deletes unnamed generic and AWS secrets. One org document extends deletion to the whole org.
+  `--include-personal` extends prune to personal secrets and makes a skipped personal document an error.

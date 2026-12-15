@@ -80,18 +80,32 @@ the flags build a version with no steps:
 
 ```sh
 tektona template init app -i ghcr.io/acme/app:1.0   # writes ./app.template.tektona.yaml
-tektona template build run -f app.template.tektona.yaml --tag default
 ```
+
+Edit the build block before you start the build. `template init` writes `egressPolicies: []`, which blocks package downloads.
+For an Ubuntu or Debian image, `tektona/dev` permits HTTP and HTTPS to `*.ubuntu.com` and `*.debian.org`.
+Check custom mirrors and guardrails first. This example assumes root access.
 
 ```yaml
 spec:
   build:
     image: ghcr.io/acme/app:1.0
+    egressPolicies: [tektona/dev]
     steps:
       - name: install tools
         run: |
           apt-get update
           apt-get install -y ripgrep
+```
+
+Builds get no default list. If you omit `spec.build.egressPolicies`, the build gets broad access through `tektona/open`.
+For a new sandbox, use `spec.sandbox.egressPolicies` instead. Neither list accepts sets.
+`spec.sandbox.defaultEgressPolicies: false` omits org and project defaults for new sandboxes.
+
+```sh
+printf '%s\n' 'policies: [{policy: tektona/dev}]' | tektona egress simulate http://archive.ubuntu.com/ --template-build --egress-file -
+# After an allow decision
+tektona template build run -f app.template.tektona.yaml --tag default
 ```
 
 `metadata.name` in the file names the template, and a manifest alone builds the

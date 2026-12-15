@@ -22,10 +22,10 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository, add it to the sandbox, add a git credential | [references/git.md](references/git.md) |
 | Secrets, the egress of a sandbox (policies, guardrails, simulate, gateway decisions), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
-| Manage your project with checked-in configs (Tektona as code): create a sealed secret file (`manifest init secret`), change its value (`manifest seal <file>`), plan and apply YAML manifests with `tektona manifest` | [references/egress-and-secrets.md#manifests-as-code](references/egress-and-secrets.md#manifests-as-code) |
+| Seal, plan and apply generic or AWS secrets | [Manifests as code](references/egress-and-secrets.md#manifests-as-code) |
 
 Read the reference for the task before you run commands that are not shown
-here. Every command takes `-o json` for machine-readable output and `--help`.
+here. Check `--help` for flags. Use `-o json` where the command supports it.
 
 ## Quick start
 
@@ -40,28 +40,14 @@ tektona vnc "$ID" --start-desktop --browser                        # see the des
 tektona sandbox delete "$ID" -y
 ```
 
-## Secrets where possible, everything else in ENV
+## Keep credentials outside the sandbox
 
-> **Anything sensitive → a `tektona secret`.
-> Everything else → `--env KEY=VAL`.**
-
-An `--env` value is **visible inside the sandbox**, so agent code can read and
-leak it. A secret is injected as an HTTP header at the egress boundary and
-**never enters the sandbox**. Reserve `--env` for non-secret config (model
-names, base URLs, feature flags) and for a value a tool needs raw for non-HTTP
-use:
-
-```sh
-# SECRET — never enters the sandbox; injected at the egress boundary
-tektona secret set anthropic <<<"$ANTHROPIC_API_KEY" --destination api.anthropic.com:443
-
-# ENV — non-secret config, visible in-box
-tektona sandbox create tektona/desktop --env ANTHROPIC_MODEL=claude-sonnet-4-5
-#   NOT: --env ANTHROPIC_API_KEY=...   ← that would expose the key in the box
-```
-
-Secret folders, AWS, TLS trust and the gateway decisions:
-[references/egress-and-secrets.md](references/egress-and-secrets.md).
+Sandbox code can read `--env`. Use it only for public configuration.
+Pass credentials to `tektona secret set` through stdin.
+A destination limits where the secret can go. It grants no access.
+Attach a policy that allows HTTPS and names the secret in `http.inject`.
+For a [complete Anthropic example](references/egress-and-secrets.md#test-a-personal-anthropic-key), check both the simulation and the real HTTP status.
+For Git, use a [Git credential](references/git.md).
 
 ## Rules that bite
 

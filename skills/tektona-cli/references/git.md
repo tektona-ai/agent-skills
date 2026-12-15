@@ -1,70 +1,70 @@
-# Git: repositories and credentials
+# Git repositories and credentials
 
-Read this to clone a repo in a sandbox: register the repository, add it to the sandbox, and add a git credential so a private clone authenticates.
+A repository addition or a Git policy grants access. A credential authenticates Git over HTTPS for a permitted repository.
+It grants no access by itself. Tektona does not clone the repository.
 
-## Commands
+## Clone a private repository
 
-| Task | Command |
-|---|---|
-| List repositories | `tektona git-repository ls` (old name `tektona repository`, alias `repo`) `[--default] [-o json]` |
-| Register a repository | `tektona git-repository create --url <clone-url> [--name <n>] [--default-branch <b>] [--default]` |
-| Show a repository | `tektona git-repository get <name-url-or-id>` |
-| Change a repository (unset flags keep their value) | `tektona git-repository update <name-url-or-id> [--name <n>] [--url <u>] [--default-branch <b>] [--default]` |
-| Remove a repository | `tektona git-repository rm <name-url-or-id>` |
-| List git credentials | `tektona git-credential ls` (alias `gitcred`) `[--scope all\|project\|personal]` |
-| Create a git credential (token via stdin) | `tektona git-credential create --name <slug> --display-name <label> --forge github\|gitlab\|forgejo\|gitea\|codeberg --scope project\|personal --repo <url-name-or-id>` |
-| Update a git credential (token via stdin if piped, else kept) | `tektona git-credential update <name> --scope ... [--display-name <l>] [--forge ...] [--repo <url-name-or-id>]` |
-| Delete a git credential | `tektona git-credential rm <name> --scope ...` |
-
-## Clone a private repo
-
-A sandbox reaches only the repositories that are **added** to it. Tektona does
-not clone them: it gives git access, and you run `git clone` yourself. A clone
-of a registered repository that is not added fails with the command that adds it.
+Check `tektona ctx show`, `tektona git-repository ls` and `tektona git-credential ls --scope all`.
+If the registration is absent, a project Admin can add it once.
 
 ```sh
-# add at create (=fetch gives fetch only; the default is push)
-tektona sandbox create <template> --git-repository api --git-repository docs=fetch
-# or add to an existing sandbox
-tektona sandbox git-repository add "$ID" api
-tektona ssh "$ID" -- 'git clone https://github.com/acme/api.git'
+tektona git-repository create --url https://github.com/acme/api --name api
 ```
 
-Always clone over **HTTPS**, never SSH (`git@…` / `ssh://` URLs do not
-authenticate). Private clones **authenticate automatically** — Tektona injects
-your personal git credential for the repo, else the project one, at the egress
-boundary, so the token never enters the sandbox and you pass nothing in the URL.
-If a clone fails with an auth error, no credential covers that repo. Wiring one up
-is **three steps, in order** — register the repo in the project, add a
-credential that unlocks it, and add the repo to the sandbox:
+A Writer or Admin can add a personal credential if no credential covers the repository.
+Use a token with the minimum permissions. Supply it through stdin.
 
 ```sh
-# 1. register the repo (once per project); --name defaults to the URL's last segment
-tektona git-repository create --url https://github.com/acme/api
-
-# 2. add a credential that unlocks it (token read from stdin)
-gh auth token | tektona git-credential create --name acme-bot \
-  --display-name "Acme bot" --forge github --scope project --repo https://github.com/acme/api
-
-# 3. add it to the sandbox
-tektona sandbox git-repository add "$ID" api
+printf '%s' "${GITHUB_TOKEN:?}" | tektona git-credential create --name acme-read \
+  --display-name "Acme read" --forge github --scope personal --repo api
+tektona sandbox create tektona/sandbox-base --git-repository api=fetch --name api-test
+tektona sandbox git-repository ls api-test
+tektona ssh api-test -- git clone https://github.com/acme/api.git
 ```
 
-`git-credential create --repo` only *references* a repo already registered in the
-project — it can't create one. If it errors `no repository matches …`, you skipped
-step 1: run `tektona git-repository create --url <clone-url>` first, then retry.
-List what's registered with `tektona git-repository ls`.
+For an existing sandbox, the owner or a project Admin can use `tektona sandbox git-repository add "$ID" api=fetch`.
+Repeat with another access level to change it. The command waits up to 15 seconds unless you pass `--wait=false`.
+`tektona sandbox git-repository rm "$ID" api` leaves the clone and separate policy grants intact.
 
-Fix a registered repo with `tektona git-repository update` — never `rm` + `create`,
-which strips the repo from every credential that covers it. The default repo set
-is append-only: `--default` adds a repo to it, and only `rm` takes one out.
+- Repeat `--git-repository REF=fetch` at creation. Use a name, URL or ID.
+  Registered repositories default to `push`. Only project Admins can add unregistered URLs, with fetch only and no project credential.
+  Guardrails can block the host or limit `addedRepositories` to `fetch` or `none`. Tags need a Git rule.
+- Use `--default-git-repositories=fetch` at creation or on `add` for the current default set.
+  Later set changes do not affect that sandbox. At creation, `--branch api=topic` selects an existing branch without checkout.
+  Add `--base api=main` for a new branch from an existing base.
+- Use `tektona git-repository get REF`, `update REF --default-branch main --default` or `rm REF`.
+  `--default` adds membership. Removal of the registration also removes credential links.
+  Only Admins can change `--url`. Detach credentials before a host or path change. Update policies that name the old URL.
+- Repeat `--repo` for registered references or exact paths such as `github.com/acme/api`.
+  Repeat `--repo-pattern 'github.com/acme/*'` for owners or use `'gitlab.com/group/**'` for subgroups. Host-wide patterns fail.
+  The owner's personal credential takes precedence over project credentials. Within a scope, exact matches precede patterns.
+- Project Admins manage shared credentials. Specify `--scope personal` or `--scope project` (default).
+  `--forge` accepts `github`, `gitlab`, `forgejo`, `gitea` or `codeberg`.
+  Pipe a new token to `tektona git-credential update NAME --scope personal` to rotate it.
+  Without a new source, the credential keeps its source. `--repo` and `--repo-pattern` replace their respective lists.
+  Use `--repo-pattern ''` to clear patterns. Delete with `tektona git-credential rm NAME --scope personal`.
 
-Only the name is unique in a project, so two repos can hold the same URL. If a
-command errors `N repositories match …`, pass the repo's id (from
-`tektona git-repository ls -o json`) instead of the URL.
+## GitHub App
 
-A credential has an immutable `--name` (the handle it's addressed by) plus a
-`--display-name` label; the token is read from stdin. Rotate it live with
-`tektona git-credential update <name> --scope ...` (token from stdin if piped,
-else kept) — the change applies to running sandboxes and new ones. Only deviate
-from HTTPS/auto-auth if the user explicitly asks.
+A project Admin can link a project credential to a project secret or an eligible org secret.
+A personal credential requires the owner's personal secret. Use unused names and replace the example IDs.
+The CLI accepts `github-app` for type `github_app`. Never use it in HTTP injection or a sealed manifest.
+
+```sh
+tektona secret set github/app --type github-app --github-app-id 123456 \
+  --github-installation-id 7890123 --github-repository api \
+  --github-permission contents=read < app.pem
+tektona git-credential create --name api-app --display-name "API app" \
+  --forge github --scope project --repo api --github-app project:github/app
+```
+
+Repeat `--github-repository` with names without owners and `--github-permission NAME=read|write` for each permission.
+For Enterprise Server, set `--github-api-url https://github.example.com/api/v3`. All credential paths must match the app host.
+Use `--github-app` on create or update without a token on stdin.
+
+Each sandbox token covers up to 500 repositories per app secret and token type.
+Fetch needs `contents: read`. Push needs `contents: write`.
+During startup, rate limits or excess repository counts, a fallback token can cover the secret's list.
+Without a list it can cover the entire installation. The gateway still checks each operation.
+If GitHub rejects the key or settings, no fallback applies. Check `tektona secret describe github/app`.
