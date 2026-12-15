@@ -1,6 +1,6 @@
 ---
 name: tektona-typescript-sdk
-description: Use when Tektona is driven from TypeScript or JavaScript code with the `@tektona/sdk` package, rather than from a shell. Covers the `Tektona` client and its scope, sandboxes created from code, sandbox templates (create, build, logs, tags, versions, org and platform references), processes and their streamed output, files, git and file watches (`sandbox.files`, `sandbox.git`), preview URLs, SSH and VNC access tokens, secrets, the repositories and egress decisions of a sandbox, pagination, and typed errors. For the `tektona` command line, use the `tektona-cli` skill instead.
+description: Use when Tektona is driven from TypeScript or JavaScript code with the `@tektona/sdk` package, rather than from a shell. Covers the `Tektona` client and its scope, sandboxes created from code, sandbox templates (create, build, logs, tags, versions, org and platform references), processes and their streamed output, files, git and file watches (`sandbox.files`, `sandbox.git`), preview URLs, SSH and VNC access tokens, secrets, sandbox egress policies, secret injection, Git access and decisions, pagination, and typed errors. For the `tektona` command line, use the `tektona-cli` skill instead.
 ---
 
 # Tektona TypeScript SDK
@@ -19,41 +19,100 @@ The package is alpha. The API can change before `1.0`.
 **RELATED SKILLS:** Use `tektona-cli` for shell work — one-off sandbox
 management, `tektona ssh` and file copy. Use `tektonactl` for computer use *inside* a sandbox.
 
-## Secrets where possible, everything else in env
+## Secrets and sandbox egress
 
-**This is the most important rule when you wire up a sandbox. Read it before you
-reach for `env`.**
+Sandbox code can read `env`. Use it only for public configuration.
+A secret's `destinations` limit where its value can go. They grant no access and add no headers.
+An `allow` item grants access. Its `http.inject` tells the gateway which headers to add.
 
-> **Anything sensitive → a secret. Everything else → `env` in the create body.**
-
-An `env` value is **visible inside the sandbox**, so agent code can read and leak
-it. A secret never enters the sandbox as an `env` value. Reserve `env` for
-non-secret config — model names, base URLs, feature flags, `NODE_ENV` — and for a
-value a tool needs raw in-process for non-HTTP use.
-
-**Canonical example — an Anthropic API key for a coding agent.** The key goes in a
-secret. The model name is not sensitive, so it goes in `env`:
+**Test a personal Anthropic key.** Use a project Writer or Admin account and an unused personal key name `anthropic`.
+Set `TEKTONA_API_KEY`, `TEKTONA_ORG`, `TEKTONA_PROJECT` and `ANTHROPIC_API_KEY` on your computer.
+Run this ES module with the SDK and a template that includes curl.
+Expect HTTP 200 for `GET /v1/models` and 403 with `access_denied` for `GET /`.
+The script deletes the test sandbox and personal secret even if a check fails.
 
 ```ts
-// SECRET — never an env value in the sandbox
-await tek.secret.create({
-  key: 'anthropic',
-  scope: 'project',            // 'org' | 'project' | 'personal'
-  type: 'generic',             // 'generic' | 'aws' | 'basic' | 'github_app' | 'oauth2_client_credentials' | 'oauth2_refresh_token'
-  value: process.env.ANTHROPIC_API_KEY!,
-  destinations: [{ hosts: ['api.anthropic.com'], ports: [443] }], // required: names where the secret can go
-})
+import { Tektona } from '@tektona/sdk'
 
+const tek = new Tektona()
+const value = process.env.ANTHROPIC_API_KEY
+if (!value) throw new Error('Set ANTHROPIC_API_KEY on the host')
+const hosts = ['api.anthropic.com']
+const secret = await tek.secret.create({
+  key: 'anthropic', scope: 'personal', type: 'generic', value,
+  destinations: [{ hosts, ports: [443] }],
+})
+try {
+  const sandbox = await tek.sandbox.create({
+    template: 'tektona/sandbox-base',
+    default_egress_policies: false,
+    template_egress_policies: false,
+    egress: {
+      inline_policy: {
+        allow: [{ hosts, http: {
+          schemes: ['https'],
+          requests: [{ methods: ['GET'], paths: ['/v1/models'] }],
+          inject: [{ headers: { 'x-api-key': '${secret:personal:anthropic}' } }],
+        } }],
+      },
+    },
+  })
+  try {
+    if (sandbox.state !== 'running') throw new Error('Sandbox not ready')
+    for (const [path, expected] of [['/v1/models', '200'], ['/', '403']] as const) {
+      const result = await sandbox.process.run(
+        `curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H 'anthropic-version: 2023-06-01' https://api.anthropic.com${path}`,
+      )
+      console.log(path, result.exitCode, result.stdout.trim()) // curl prints only the HTTP status
+      if (result.exitCode !== 0 || result.stdout.trim() !== expected) {
+        throw new Error(`Unexpected result for GET ${path}`)
+      }
+    }
+    for (let i = 0; i < 10; i++) {
+      const rows = await sandbox.listEgressDecisions({ limit: 20 })
+      if (rows.some(d => d.host === hosts[0] && d.path === '/' && d.code === 'access_denied')) break
+      if (i === 9) throw new Error('No matching gateway refusal')
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    }
+  } finally {
+    await tek.sandbox.delete(sandbox.id)
+  }
+} finally {
+  await tek.secret.delete(secret.id, { scope: 'personal' })
+}
+```
+
+Keep the header template in single quotes. Never log keys, request headers or response bodies.
+Inline injection accepts only exact public hosts and personal secrets of the sandbox owner.
+For a project secret, ask a project Admin to configure a named policy with an injection rule.
+
+**Choose grants at creation.** For example, use these fields in `tek.sandbox.create` with an accessible policy and set.
+
+```ts
 const sandbox = await tek.sandbox.create({
-  template: 'tektona/desktop',
-  // ENV — non-secret config, visible in-box (the right place for these)
-  env: { ANTHROPIC_MODEL: 'claude-sonnet-4-5' },
-  // NOT: env: { ANTHROPIC_API_KEY: '…' }  ← that would expose the key in the box
+  template: 'tektona/sandbox-base',
+  egress: {
+    policies: [{ policy: 'org/shop-api' }, { set: 'shop-client' }],
+    inline_guardrail: {
+      destinations: [{ deny: { hosts: ['example.com'], http: { schemes: ['http:80'] } } }],
+    },
+  },
 })
 ```
 
-A secret needs `destinations`. They name the hosts and ports where the secret
-can go.
+- Use one `policy` or `set` per entry. Bare names select project objects. Use `org/name` for org objects and `tektona/dev` for the built-in development policy.
+- Explicit grants add to defaults and template grants. Both switches default to `true`. Set `default_egress_policies: false` to omit org and project defaults. Set `template_egress_policies: false` to omit template grants.
+- Guardrails still apply. An `inline_guardrail` can only restrict destinations through `deny`, `allow_only` or `require`. Inline grants cannot open private networks or grant Git repository access.
+- Use `tektona egress` or the HTTP API for policy, set and guardrail management and simulation. To read or replace sandbox egress, use `tektona sandbox egress get` or `apply`, or the API. The SDK lacks these methods.
+
+**Check a refusal.** Match the host, port, path and code.
+Both `sandbox.listEgressDecisions({ limit: 20 })` and `tek.sandbox.listEgressDecisions(id, { limit: 20 })` return recent refusals, resets and audit hits, newest first.
+History spans 14 days. For live allows and refusals, start `tektona sandbox egress decisions ID --follow` before the request.
+Allow a few seconds for history. A DNS refusal can prevent an HTTP response.
+
+- For `egress_not_allowed`, check the host, scheme and port. For `access_denied`, check the method and path.
+- For `credential_missing`, check the owner's personal key. For `credential_not_permitted`, check the secret's destinations and request limits.
+- For `egress_denied` or `egress_outside_limit`, check the guardrail with an admin. Use `tektona sandbox egress get ID` to check for suspended entries.
 
 ## Install
 
@@ -151,7 +210,7 @@ Three asymmetries bite:
 | Lifecycle config | `sandbox.getLifecycleConfig()` / `sandbox.updateLifecycleConfig({ auto_pause_after: '15m' })` |
 | State history | `sandbox.listTransitions({ limit: 20 })` / `sandbox.listAllTransitions()` |
 | Listening ports | `sandbox.listPorts()` |
-| Egress decisions of a sandbox | `sandbox.listEgressDecisions({ limit })` (refusals only) |
+| Egress decisions of a sandbox | `sandbox.listEgressDecisions({ limit })` (refusals, resets and audit hits) |
 | Repositories of a sandbox | `tek.sandbox.listGitRepositories(id)` / `.addGitRepository(id, { repository, access })` / `.removeGitRepository(id, ref)` |
 | Share / unshare | `sandbox.share({ share_type: 'use' \| 'manage' })` / `sandbox.unshare()` |
 | Transfer ownership | `sandbox.transfer({ to: 'user@example.com', reason: 'handover' })` |
@@ -257,15 +316,27 @@ an image and optional steps, and returns when the build is queued:
 await tek.template.create({ metadata: { name: 'my-app' } })
 let build = await tek.template.build({
   template: 'my-app',
-  build: { image: 'ghcr.io/acme/my-app:1.4.0', steps: [{ name: 'tools', run: 'apt-get install -y ripgrep' }] },
+  build: {
+    image: 'ghcr.io/acme/my-app:1.4.0',
+    egress_policies: ['tektona/dev'],
+    steps: [{ name: 'tools', run: 'apt-get update && apt-get install -y ripgrep' }],
+  },
+  sandbox: { egress_policies: ['shop-api'], default_egress_policies: false },
   tag: 'default',            // the tag that moves when the build succeeds
 })
 while (!['succeeded', 'failed', 'cancelled'].includes(build.status)) {
   await new Promise((r) => setTimeout(r, 5000))
   build = await tek.template.getBuild(build.id)
 }
+if (build.status !== 'succeeded') throw new Error(build.status)
 const sandbox = await tek.sandbox.create({ template: 'my-app' })
 ```
+
+Use an available project policy in place of `shop-api`.
+`build.egress_policies` governs build steps only. Omission selects `tektona/open`. An empty list grants no build access.
+`sandbox.egress_policies` supplies grants to new sandboxes. Neither list accepts sets.
+A bare build policy name uses the target scope. A bare sandbox policy name selects the project policy.
+If the version disables defaults, sandbox creation cannot restore them.
 
 A build without `tag` moves no tag; reach its version with `my-app:<version-id>`.
 For an org template, pass `{ scope: 'org' }` to `create` and `build`, and name it
@@ -377,30 +448,31 @@ t.resize({ cols: 200, rows: 50 })
 t.detach()                        // leave the session; the process keeps running
 ```
 
-**Clone a private git repo inside a sandbox.** Clone over **HTTPS**, never SSH.
-Tektona injects the stored credential at the egress boundary, so the token never
-enters the sandbox and the URL carries nothing. A sandbox reaches only the
-repositories that are added to it; Tektona does not clone them. Wiring one up is
-**three steps, in order** — register the repo, add a credential that unlocks it,
-and add the repo to the sandbox (or name it in `git_repositories` at create):
+**Clone a private Git repository over HTTPS.** A project Admin registers the repository and creates the shared credential.
+A Writer or Admin can pass `git_repositories: [{ repository: 'api', access: 'fetch' }]` at creation.
+For an existing sandbox, the owner or a project Admin can add it as below.
+The credential authenticates Git requests over HTTPS. It grants no access. Clone the repository explicitly. A repository grant or a named policy with a Git rule permits access.
+The gateway skips ordinary header injection for Git. Keep tokens out of URLs.
 
 ```ts
 const repo = await tek.repository.create({ url: 'https://github.com/acme/api', name: 'api' })
 await tek.gitCredential.create({
   name: 'acme-bot',
   display_name: 'Acme bot',
-  forge: 'github',                 // 'github' | 'gitlab'
+  forge: 'github',
   scope: 'project',                // 'project' | 'personal'
   token: process.env.GITHUB_TOKEN!,
   repository_ids: [repo.id],       // must reference an already-registered repo
 })
-await tek.sandbox.addGitRepository(sandbox.id, { repository: 'api' })  // access: 'push' by default
+await tek.sandbox.addGitRepository(sandbox.id, { repository: 'api', access: 'fetch' })
 await sandbox.process.run('git clone https://github.com/acme/api /workspace/api')
 ```
 
-A clone of a registered repo that is not added fails with the command that adds
-it. A clone that fails with an auth error means no credential covers that repo.
-`gitCredential.update` rotates the token live, on running sandboxes and new ones.
+`fetch` permits reads. `push` includes reads. Guardrails can restrict hosts, additions and refs.
+Only a project Admin can add an unregistered URL. It gets fetch access only and no project credential.
+For authentication failures, check the HTTPS URL, credential scope and repository coverage.
+Use `tek.gitCredential.update` to rotate the token for active and new sandboxes.
+`tek.sandbox.removeGitRepository` leaves the clone and separate policy grants intact.
 
 **Page through a long list:**
 
