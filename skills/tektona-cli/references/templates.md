@@ -99,7 +99,8 @@ spec:
 ```
 
 Builds get no default list. If you omit `spec.build.egressPolicies`, the build gets broad access through `tektona/open`.
-For a new sandbox, use `spec.sandbox.egressPolicies` instead. Neither list accepts sets.
+The build accepts policies only. Its grants end with the build.
+For runtime access, use `tektona sandbox create app --egress-policy NAME` or `--egress-policy-set NAME`.
 `spec.sandbox.defaultEgressPolicies: false` omits org and project defaults for new sandboxes.
 
 ```sh

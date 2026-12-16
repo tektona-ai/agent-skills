@@ -62,7 +62,7 @@ If both checks pass, save the policy and attach it to a new sandbox.
 ```bash
 tektona egress apply -f anthropic.yaml
 ID=$(tektona sandbox create tektona/sandbox-base --no-default-egress-policies \
-  --no-template-egress-policies --egress-policy anthropic-test -o json | jq -er .id)
+  --egress-policy anthropic-test -o json | jq -er .id)
 tektona sandbox egress get "$ID"
 tektona ssh "$ID" -- 'curl -sS -o /dev/null -w "%{http_code}\n" -H "anthropic-version: 2023-06-01" https://api.anthropic.com/v1/models'
 ```
@@ -158,9 +158,10 @@ On HTTP 409, export again. Reconcile the changes and repeat the tests before ano
 
 ## Defaults and templates
 
-New sandboxes get org defaults, project defaults, template policies, then explicit sets and policies.
+New sandboxes get org defaults, project defaults, then explicit sets and policies.
 Repeat `--egress-policy-set NAME` and `--egress-policy NAME` at creation.
-`--no-default-egress-policies` and `--no-template-egress-policies` omit the respective lists. Guardrails still apply.
+`--no-default-egress-policies` omits both default lists. A template with `spec.sandbox.defaultEgressPolicies: false` also excludes both lists.
+Guardrails still apply.
 
 Export with `tektona egress settings get --level project > settings.yaml`.
 Edit the complete list. For example, use the set above after you save it.
