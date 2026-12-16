@@ -157,7 +157,7 @@ tektona sandbox create tektona/sandbox-base --auto-pause never      # at create 
 tektona sandbox lifecycle <id> --auto-pause never             # or on an existing sandbox
 ```
 
-Each knob is **tri-state**: a duration (`15m`, `2h`, `30d`), `never` (disable —
+Each knob is **tri-state**: a duration (`15m`, `1h30m`, `30d`: whole `s`, `m`, `h` in that order, or whole `d` alone), `never` (disable —
 interval knobs only), or `inherit` (fall through **sandbox override → project
 default → platform default**). Set any subset at create or later:
 
