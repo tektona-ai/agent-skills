@@ -115,7 +115,8 @@ Only the owner can confirm a suspended injection with `--confirm-inject <entry-i
 
 ## Shared policies, sets and guardrails
 
-Use `tektona egress set` for `tektona egress policy-set`.
+Use `tektona egress p` for `tektona egress policy` and `tektona egress ps` for `tektona egress policy-set`.
+The `policy init`, `policy-set init` and `guardrail init` subcommands of `tektona egress` use the same local generator as `tektona manifest init`.
 
 Project Admins manage project objects. Org Owners and Admins manage org objects.
 Preview with `tektona manifest apply --filename FILE --dry-run`. Check the target before you use `--yes`.
