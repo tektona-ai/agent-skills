@@ -21,7 +21,7 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 | Create, wait, desktop/VNC, screenshot, fork, tags, pause/resume, lifecycle, sharing, ownership, CPU/memory/disk use and spikes | [references/sandboxes.md](references/sandboxes.md) |
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository, add it to the sandbox, add a git credential | [references/git.md](references/git.md) |
-| Secrets, the egress of a sandbox (policies, guardrails, simulate, gateway decisions), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
+| Secrets, the egress of a sandbox (policies, guardrails, gateway decisions), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
 | Seal, plan and apply generic or AWS secrets | [Manifests as code](references/egress-and-secrets.md#manifests-as-code) |
 
 Read the reference for the task before you run commands that are not shown
@@ -46,7 +46,7 @@ Sandbox code can read `--env`. Use it only for public configuration.
 Pass credentials to `tektona secret set` through stdin.
 A destination limits where the secret can go. It grants no access.
 Attach a policy that allows HTTPS and names the secret in `http.inject`.
-For a [complete Anthropic example](references/egress-and-secrets.md#test-a-personal-anthropic-key), check both the simulation and the real HTTP status.
+For a [complete Anthropic example](references/egress-and-secrets.md#test-a-personal-anthropic-key), check the HTTP status.
 For Git, use a [Git credential](references/git.md).
 
 ## Rules that bite

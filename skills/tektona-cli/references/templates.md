@@ -104,8 +104,6 @@ For runtime access, use `tektona sandbox create app --egress-policy NAME` or `--
 `spec.sandbox.defaultEgressPolicies: false` omits org and project defaults for new sandboxes.
 
 ```sh
-printf '%s\n' 'policies: [{policy: tektona/dev}]' | tektona egress simulate http://archive.ubuntu.com/ --template-build --egress-file -
-# After an allow decision
 tektona template build run -f app.template.tektona.yaml --tag default
 ```
 

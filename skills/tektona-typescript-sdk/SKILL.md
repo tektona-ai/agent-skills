@@ -102,7 +102,7 @@ const sandbox = await tek.sandbox.create({
 - Use one `policy` or `set` per entry. Bare names select project objects. Use `org/name` for org objects and `tektona/dev` for the built-in development policy.
 - Explicit grants add to org and project defaults. Set `default_egress_policies: false` to omit those defaults.
 - Guardrails still apply. An `inline_guardrail` can only restrict destinations through `deny`, `allow_only` or `require`. Inline grants cannot open private networks or grant Git repository access.
-- Use `tektona egress` or the HTTP API for policy, set and guardrail management and simulation. To read or replace sandbox egress, use `tektona sandbox egress get` or `apply`, or the API. The SDK lacks these methods.
+- Use `tektona egress` or the HTTP API for policy, set and guardrail management. Use the console to test requests. To read or replace sandbox egress, use `tektona sandbox egress get` or `apply`, or the API. The SDK lacks these methods.
 
 **Check a refusal.** Match the host, port, path and code.
 Both `sandbox.listEgressDecisions({ limit: 20 })` and `tek.sandbox.listEgressDecisions(id, { limit: 20 })` return recent refusals, resets and audit hits, newest first.

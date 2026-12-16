@@ -47,17 +47,9 @@ spec:
           - headers:
               x-api-key: '${secret:personal:anthropic}'
 POLICY
-printf '%s\n' 'policies: [{policy: anthropic-test}]' > sandbox.yaml
-tektona egress simulate https://api.anthropic.com/v1/models \
-  --header 'anthropic-version: 2023-06-01' --egress-file sandbox.yaml --draft anthropic.yaml
-status=0
-tektona egress simulate https://api.anthropic.com/v1/messages --method POST \
-  --egress-file sandbox.yaml --draft anthropic.yaml || status=$?
-printf 'Expected refusal (2), got %s\n' "$status"
 ```
 
-Expect `allowed` and an `inject` line for `anthropic`, then refusal with status 2.
-If both checks pass, save the policy and attach it to a new sandbox.
+Check the host, method, path and secret reference. Then attach the policy to a new sandbox.
 
 ```bash
 tektona egress apply -f anthropic.yaml
@@ -106,7 +98,7 @@ inlineGuardrail:
 
 For the Writer test, store the personal key as above. Use the same sandbox creation command without `--egress-policy anthropic-test`.
 Export the new sandbox block.
-Add only `inlinePolicy` to its export. Repeat the simulations with `--egress-file current.yaml` and omit `--draft`.
+Add only `inlinePolicy` to its export.
 Run `tektona sandbox egress apply "$ID" -f current.yaml`. Repeat the HTTP check. Skip shared policy cleanup.
 
 Inline injection accepts exact hosts and personal secrets only. Inline guardrails accept only `destinations`.
@@ -133,7 +125,7 @@ spec:
 
 Policy grants add up. Platform, org, project and sandbox guardrails all restrict access.
 Every ceiling (`allowOnly`) and condition (`require`) must pass. Any enforced `deny` blocks access.
-Test this draft with `--draft`. A save replaces the entire guardrail at that level.
+Review the full export before you save. A save replaces the entire guardrail at that level.
 
 ```yaml
 apiVersion: tektona.ai/v1
@@ -175,25 +167,6 @@ Run `tektona egress settings apply --level project -f settings.yaml --reason "Se
 Only new sandboxes get the change. Revision 0 selects the first save. `default: []` clears the list.
 Only org entries accept `skipFor: {projects: [contractor]}`. Use `--level org` for both commands.
 [Template builds](templates.md) get no default list.
-
-## Simulation
-
-`tektona egress simulate` takes one request. Use separate shell arguments for each word.
-
-| Request | Arguments |
-|---|---|
-| HTTP or HTTPS URL | `https://example.com/path` with optional `--method POST` (default GET) and repeatable `--header 'Name: value'` |
-| Git | `git fetch HOST/OWNER/REPO [REF]` or `git push HOST/OWNER/REPO [REF]` |
-| Connection | `tcp HOST:PORT` or the same with `udp`, `https` or `http` |
-| DNS | `dns HOST` |
-
-Any project reader can simulate up to 30 times per minute. You own the simulated sandbox.
-`--egress-file FILE` supplies the sandbox block. The simulator adds no defaults.
-Repeat `--draft FILE` to replace objects by scope and name for this test.
-`--level org` omits the project. `--template-build` applies build exceptions.
-For private address checks, supply `--resolves-to IP` except for DNS.
-The simulator checks no live DNS answer, body or upstream. It records an audit event and no gateway decision.
-Exit 0 means allow, even for an audit match. Exit 2 means refusal. Exit 1 means error.
 
 ## Diagnose a refusal
 
