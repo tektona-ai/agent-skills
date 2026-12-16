@@ -106,7 +106,7 @@ const sandbox = await tek.sandbox.create({
 
 **Check a refusal.** Match the host, port, path and code.
 Both `sandbox.listEgressDecisions({ limit: 20 })` and `tek.sandbox.listEgressDecisions(id, { limit: 20 })` return recent refusals, resets and audit hits, newest first.
-History spans 14 days. For live allows and refusals, start `tektona sandbox egress decisions ID --follow` before the request.
+History spans 14 days. For live allows and refusals, start `tektona sandbox egress monitor ID --follow` before the request.
 Allow a few seconds for history. A DNS refusal can prevent an HTTP response.
 
 - For `egress_not_allowed`, check the host, scheme and port. For `access_denied`, check the method and path.

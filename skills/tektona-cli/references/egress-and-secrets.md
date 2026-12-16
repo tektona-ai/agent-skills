@@ -75,9 +75,15 @@ tektona secret rm anthropic --scope personal
 
 ## Change one sandbox
 
+For a sandbox name or full ID, use `tektona sandbox egress ls "$ID"` to check the order.
+Use `tektona sandbox egress add "$ID" npm-registry` or `tektona sandbox egress add "$ID" --set frontend-dev`.
+New entries go last. Use `--position 1` to insert or move an entry to the lowest priority.
+Use `rm` instead of `add` to detach a policy or set. On a conflict, read the list again before another edit.
+
 A Writer or Admin with sandbox write access can replace its egress block.
 Export it first with `tektona sandbox egress get "$ID" > current.yaml`.
 Keep the revision, entry IDs and all grants that you still need.
+On a conflict, export again. Use `sandbox egress apply --force` only if the user wants to replace all intervening edits.
 This example shows the block format. Omit the outer `spec`.
 
 ```yaml
@@ -174,9 +180,9 @@ Only org entries accept `skipFor: {projects: [contractor]}`. Use `--level org` o
 
 ## Diagnose a refusal
 
-- Run `tektona sandbox egress decisions "$ID" --limit 20` for recent refusals, resets and audit events.
+- Run `tektona sandbox egress monitor "$ID" --limit 20` for recent refusals, resets and audit events.
   The default is 50, maximum 500. Tektona retains records for 14 days.
-  For live allows and refusals, start `--follow` before the retry. Check the policy, revision, rule and code.
+  For live allows and refusals, start `--follow` before the retry. Use `--wide` for the exact code, request, policy revision, guardrail rule and item ID.
   Allow about five seconds for changes. For repeated DNS refusals, wait 60 seconds.
 - For `credential_missing`, check the owner, scope and key. For `credential_not_permitted`, check every host and HTTPS port in the entry.
   Split entries if the secret covers only some hosts. Check the request limits and org project list.
@@ -280,7 +286,25 @@ tektona ssh "$ID" -- tektonactl ca cert            # print the live CA, then imp
 
 `tektona manifest apply` manages sealed secrets, policies, sets, guardrails and defaults. Use `--prune` only for secrets.
 It skips `SandboxTemplate`. Use `tektona template build run` for templates.
-Use `tektona manifest export --scope project --dir infra/` for project egress files without revision comments. Keep live sandbox changes separate.
+For a new resource, choose one starter command. Review the example rules and references before you apply the file.
+
+```bash
+tektona manifest init egress-policy npm-registry
+tektona manifest init egress-policy-set frontend-dev
+tektona manifest init egress-guardrail
+tektona manifest init egress-settings
+```
+
+For an existing project, export the egress files to a new directory. Use `--scope org` for the organization.
+
+```bash
+tektona manifest export --scope project --dir infra/
+tektona manifest apply --filename infra/ --dry-run
+```
+
+Export omits revision comments. For concurrent edits, use `get` and keep the revision comment.
+Apply checks the plan before the first write. If a write fails, earlier changes remain in effect.
+Keep live sandbox edits separate. Use `tektona sandbox egress apply` for those edits.
 
 Choose one source per key. A direct `secret set` can make a manifest stale.
 Use a fresh filename and an unused key. Seal for the target context and scope.

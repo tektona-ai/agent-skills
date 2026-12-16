@@ -70,7 +70,7 @@ For Git, use a [Git credential](references/git.md).
   nothing prompts. `tektona login` only prompts; use `api-key set` and
   `ctx set`.
 - **Check the gateway decisions when a request fails.** A sandbox reaches
-  only what its policies allow. `tektona sandbox egress decisions <sandbox>`
+  only what its policies allow. `tektona sandbox egress monitor <sandbox>`
   shows why the gateway refused a request.
 - **Address a live sandbox by name or its full 26-character ULID.** A name needs the current org and project. Use the ID for a broken or deleted sandbox. A prefix is rejected.
 - **`sandbox ls` shows only your own sandboxes.** Add `--scope all` before you
