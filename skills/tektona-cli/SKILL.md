@@ -22,7 +22,7 @@ processes — load the `tektonactl` skill for that. From TypeScript code, load
 | SSH, run commands and background processes, copy files, port forward, preview URLs | [references/files-and-processes.md](references/files-and-processes.md) |
 | Clone private repos: register a repository, add it to the sandbox, add a git credential | [references/git.md](references/git.md) |
 | Secrets, the egress of a sandbox (policies, guardrails, gateway decisions), AWS signing | [references/egress-and-secrets.md](references/egress-and-secrets.md) |
-| Seal, plan and apply generic or AWS secrets | [Manifests as code](references/egress-and-secrets.md#manifests-as-code) |
+| Plan and apply egress files and sealed secrets | [Manifests as code](references/egress-and-secrets.md#manifests-as-code) |
 
 Read the reference for the task before you run commands that are not shown
 here. Check `--help` for flags. Use `-o json` where the command supports it.

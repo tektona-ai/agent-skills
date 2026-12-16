@@ -30,7 +30,7 @@ Repeat with another access level to change it. The command waits up to 15 second
 - Repeat `--git-repository REF=fetch` at creation. Use a name, URL or ID.
   Registered repositories default to `push`. Only project Admins can add unregistered URLs, with fetch only and no project credential.
   Guardrails can block the host or limit `addedRepositories` to `fetch` or `none`. Tags need a Git rule.
-- Use `--default-git-repositories=fetch` at creation or on `add` for the current default set.
+- Use `--git-defaults=fetch` at creation or on `add` for the current default set.
   Later set changes do not affect that sandbox. At creation, `--branch api=topic` selects an existing branch without checkout.
   Add `--base api=main` for a new branch from an existing base.
 - Use `tektona git-repository get REF`, `update REF --default-branch main --default` or `rm REF`.

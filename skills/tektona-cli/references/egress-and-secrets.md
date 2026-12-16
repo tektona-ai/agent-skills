@@ -11,7 +11,7 @@ A Writer can use the [inline alternative](#change-one-sandbox) on their own sand
 Each owner who attaches the shared policy uses their own personal key.
 
 Check the context and both names first. Stop on any error or if either name exists.
-Both `secret set` and `egress apply` can overwrite data. Use a project with no concurrent edits.
+Both `secret set` and `manifest apply` can overwrite data. Use a project with no concurrent edits.
 
 ```bash
 tektona ctx show
@@ -52,8 +52,9 @@ POLICY
 Check the host, method, path and secret reference. Then attach the policy to a new sandbox.
 
 ```bash
-tektona egress apply -f anthropic.yaml
-ID=$(tektona sandbox create tektona/sandbox-base --no-default-egress-policies \
+tektona manifest apply --filename anthropic.yaml --dry-run
+tektona manifest apply --filename anthropic.yaml --yes
+ID=$(tektona sandbox create tektona/sandbox-base --no-egress-defaults \
   --egress-policy anthropic-test -o json | jq -er .id)
 tektona sandbox egress get "$ID"
 tektona ssh "$ID" -- 'curl -sS -o /dev/null -w "%{http_code}\n" -H "anthropic-version: 2023-06-01" https://api.anthropic.com/v1/models'
@@ -109,9 +110,9 @@ Only the owner can confirm a suspended injection with `--confirm-inject <entry-i
 ## Shared policies, sets and guardrails
 
 Project Admins manage project objects. Org Owners and Admins manage org objects.
-Use `tektona egress apply -f FILE --reason "Explain the change"` for one document at a time.
-The default level is the current project. Use `--level org` or specify `metadata.scope` as `org/ORG` or `project/ORG/PROJECT`.
-Do not combine a file scope with `--level`. Only updates retain the reason.
+Preview with `tektona manifest apply --filename FILE --dry-run`. Check the target before you use `--yes`.
+Use `--reason "Explain the change"` to record a reason. Apply each approval separately.
+For an org, set `metadata.scope` to `org/ORG`. For a project, use `project/ORG/PROJECT` or omit the scope.
 
 A set includes policies only. Plain names select the document level. Use `org/name` or `tektona/name` across levels.
 
@@ -152,20 +153,23 @@ On HTTP 409, export again. Reconcile the changes and repeat the tests before ano
 
 New sandboxes get org defaults, project defaults, then explicit sets and policies.
 Repeat `--egress-policy-set NAME` and `--egress-policy NAME` at creation.
-`--no-default-egress-policies` omits both default lists. A template with `spec.sandbox.defaultEgressPolicies: false` also excludes both lists.
+`--no-egress-defaults` omits both default lists. A template with `spec.sandbox.defaultEgressPolicies: false` also excludes both lists.
 Guardrails still apply.
 
 Export with `tektona egress settings get --level project > settings.yaml`.
 Edit the complete list. For example, use the set above after you save it.
 
 ```yaml
-default:
-  - set: model-tools
+apiVersion: tektona.ai/v1
+kind: EgressSettings
+spec:
+  default:
+    - set: model-tools
 ```
 
-Run `tektona egress settings apply --level project -f settings.yaml --reason "Select model tools"`.
+Run `tektona manifest apply --filename settings.yaml --reason "Select model tools"`.
 Only new sandboxes get the change. Revision 0 selects the first save. `default: []` clears the list.
-Only org entries accept `skipFor: {projects: [contractor]}`. Use `--level org` for both commands.
+Only org entries accept `skipFor: {projects: [contractor]}`. Use `--level org` on `get` and preserve `metadata.scope`.
 [Template builds](templates.md) get no default list.
 
 ## Diagnose a refusal
@@ -274,9 +278,9 @@ tektona ssh "$ID" -- tektonactl ca cert            # print the live CA, then imp
 
 ## Manifests as code
 
-`tektona manifest apply` manages sealed `Secret` documents only (`generic` or `aws`).
+`tektona manifest apply` manages sealed secrets, policies, sets, guardrails and defaults. Use `--prune` only for secrets.
 It skips `SandboxTemplate`. Use `tektona template build run` for templates.
-Use `tektona egress apply` for policies, sets and guardrails. Settings and sandbox blocks each have their own apply command.
+Use `tektona manifest export --scope project --dir infra/` for project egress files without revision comments. Keep live sandbox changes separate.
 
 Choose one source per key. A direct `secret set` can make a manifest stale.
 Use a fresh filename and an unused key. Seal for the target context and scope.
