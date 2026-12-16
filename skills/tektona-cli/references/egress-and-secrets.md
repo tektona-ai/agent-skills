@@ -54,7 +54,7 @@ Check the host, method, path and secret reference. Then attach the policy to a n
 ```bash
 tektona manifest apply --filename anthropic.yaml --dry-run
 tektona manifest apply --filename anthropic.yaml --yes
-ID=$(tektona sandbox create tektona/sandbox-base --no-egress-defaults \
+ID=$(tektona sandbox create tektona/sandbox-base \
   --egress-policy anthropic-test -o json | jq -er .id)
 tektona sandbox egress get "$ID"
 tektona ssh "$ID" -- 'curl -sS -o /dev/null -w "%{http_code}\n" -H "anthropic-version: 2023-06-01" https://api.anthropic.com/v1/models'
@@ -167,28 +167,12 @@ On HTTP 409, export again. Reconcile the changes and repeat the tests before ano
 - Use `tektona egress guardrail stats --level project --days 7` for refusals, audit matches and exceptions.
   Admins can select project or org and 1–90 days.
 
-## Defaults and templates
+## Grants at creation
 
-New sandboxes get org defaults, project defaults, then explicit sets and policies.
+A new sandbox gets only the sets and policies that its create names. Sets go before policies.
 Repeat `--egress-policy-set NAME` and `--egress-policy NAME` at creation.
-`--no-egress-defaults` omits both default lists. A template with `spec.sandbox.defaultEgressPolicies: false` also excludes both lists.
-Guardrails still apply.
-
-Export with `tektona egress settings get --level project > settings.yaml`.
-Edit the complete list. For example, use the set above after you save it.
-
-```yaml
-apiVersion: tektona.ai/v1
-kind: EgressSettings
-spec:
-  default:
-    - set: model-tools
-```
-
-Run `tektona manifest apply --filename settings.yaml --reason "Select model tools"`.
-Only new sandboxes get the change. Revision 0 selects the first save. `default: []` clears the list.
-Only org entries accept `skipFor: {projects: [contractor]}`. Use `--level org` on `get` and preserve `metadata.scope`.
-[Template builds](templates.md) get no default list.
+A template grants no sandbox access. Guardrails always apply.
+[Template builds](templates.md) use `spec.build.egressPolicies` only.
 
 ## Diagnose a refusal
 
@@ -296,7 +280,7 @@ tektona ssh "$ID" -- tektonactl ca cert            # print the live CA, then imp
 
 ## Manifests as code
 
-`tektona manifest apply` manages sealed secrets, policies, sets, guardrails and defaults. Use `--prune` only for secrets.
+`tektona manifest apply` manages sealed secrets, policies, sets and guardrails. Use `--prune` only for secrets.
 It skips `SandboxTemplate`. Use `tektona template build run` for templates.
 For a new resource, choose one starter command. Review the example rules and references before you apply the file.
 
@@ -304,7 +288,6 @@ For a new resource, choose one starter command. Review the example rules and ref
 tektona manifest init egress-policy npm-registry
 tektona manifest init egress-policy-set frontend-dev
 tektona manifest init egress-guardrail
-tektona manifest init egress-settings
 ```
 
 For an existing project, export the egress files to a new directory. Use `--scope org` for the organization.

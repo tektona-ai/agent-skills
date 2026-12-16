@@ -45,7 +45,6 @@ const secret = await tek.secret.create({
 try {
   const sandbox = await tek.sandbox.create({
     template: 'tektona/sandbox-base',
-    default_egress_policies: false,
     egress: {
       inline_policy: {
         allow: [{ hosts, http: {
@@ -100,7 +99,7 @@ const sandbox = await tek.sandbox.create({
 ```
 
 - Use one `policy` or `set` per entry. Bare names select project objects. Use `org/name` for org objects and `tektona/dev` for the built-in development policy.
-- Explicit grants add to org and project defaults. Set `default_egress_policies: false` to omit those defaults.
+- A new sandbox gets only the policies and sets that its create names.
 - Guardrails still apply. An `inline_guardrail` can only restrict destinations through `deny`, `allow_only` or `require`. Inline grants cannot open private networks or grant Git repository access.
 - Use `tektona manifest apply` for egress manifests. Use the console for request tests. To read or replace sandbox egress, use `tektona sandbox egress get` or `apply`, or the API. The SDK lacks these methods.
 
@@ -320,7 +319,6 @@ let build = await tek.template.build({
     egress_policies: ['tektona/dev'],
     steps: [{ name: 'tools', run: 'apt-get update && apt-get install -y ripgrep' }],
   },
-  sandbox: { default_egress_policies: false },
   tag: 'default',            // the tag that moves when the build succeeds
 })
 while (!['succeeded', 'failed', 'cancelled'].includes(build.status)) {

@@ -98,10 +98,10 @@ spec:
           apt-get install -y ripgrep
 ```
 
-Builds get no default list. If you omit `spec.build.egressPolicies`, the build gets broad access through `tektona/open`.
+If you omit `spec.build.egressPolicies`, the build gets broad access through `tektona/open`.
 The build accepts policies only. Its grants end with the build.
 For runtime access, use `tektona sandbox create app --egress-policy NAME` or `--egress-policy-set NAME`.
-`spec.sandbox.defaultEgressPolicies: false` omits org and project defaults for new sandboxes.
+A template grants no access to new sandboxes.
 
 ```sh
 tektona template build run -f app.template.tektona.yaml --tag default
