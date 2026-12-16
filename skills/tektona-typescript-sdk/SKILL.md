@@ -237,7 +237,7 @@ Three asymmetries bite:
 | Projects across every org | `tek.project.listForUser()` / `.listAllForUser()` |
 | Repositories | `tek.repository.list()` / `.create({ url, name })` / `.update()` / `.delete()` |
 | Git credentials | `tek.gitCredential.list()` / `.create(body)` / `.update(id, body, { scope })` / `.delete(id, { scope })` |
-| Registries | `tek.registry.list()` / `.get(name)` / `.create(body, { dryRun: true })` / `.update()` / `.delete()` |
+| Registries | `tek.registry.list()` / `.get(name)` / `.create(body)` / `.update()` / `.delete()` |
 | Regions | `tek.region.list()` |
 
 **Most `list()` calls return one `Page<T>`** — `{ items, hasMore, nextCursor,
@@ -343,8 +343,7 @@ For an org template, pass `{ scope: 'org' }` to `create` and `build`, and name i
 `org/my-app` everywhere else. Every call that takes a template name also takes a
 reference: `tek.template.get('org/my-app')`, `tek.template.get('tektona/desktop')`.
 `tektona/` templates are read-only. A **private** image needs a registry
-credential — `tek.registry.create(body)`, with `{ dryRun: true }` to test the
-connection without saving. A build that fails on the pull usually has a registry
+credential. Use `tek.registry.create(body)`. A build that fails on the pull usually has a registry
 endpoint or namespace mismatch.
 
 ## Common workflows
