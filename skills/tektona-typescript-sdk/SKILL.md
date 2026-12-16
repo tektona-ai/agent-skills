@@ -205,7 +205,7 @@ Three asymmetries bite:
 | Reboot | `sandbox.reboot()` |
 | Fork | `sandbox.fork({ mode: 'filesystem' \| 'full' })` |
 | Resize | `sandbox.resize({ cpu: 4, memory: 8, force: true })` |
-| Lifecycle config | `sandbox.getLifecycleConfig()` / `sandbox.updateLifecycleConfig({ auto_pause_after: '15m' })` |
+| Lifecycle config | `const { configured } = await sandbox.getLifecycleConfig()` / `await sandbox.updateLifecycleConfig({ ...configured, auto_pause_after: '15m' })` |
 | State history | `sandbox.listTransitions({ limit: 20 })` / `sandbox.listAllTransitions()` |
 | Listening ports | `sandbox.listPorts()` |
 | Egress decisions of a sandbox | `sandbox.listEgressDecisions({ limit })` (refusals, resets and audit hits) |
@@ -215,7 +215,7 @@ Three asymmetries bite:
 | SSH credentials | `sandbox.ssh.access()` → `{ url, token, ssh_host, ssh_port, ssh_ports? }` |
 | VNC token | `sandbox.vnc.access({ start_desktop: true })` → `{ url, token, expires_at }` (the desktop does not start by itself) |
 | Start / stop the desktop | `sandbox.desktop.start()` / `sandbox.desktop.stop()` |
-| Screenshot (base64 PNG) | `sandbox.desktop.screenshot()` |
+| Screenshot (PNG bytes as `Uint8Array`) | `sandbox.desktop.screenshot()` |
 | Preview URL for a port | `sandbox.preview.create(3000, { ttl: '1h' })` |
 | Revoke a preview URL | `sandbox.preview.revoke(token)` |
 | Run a command, wait for it | `sandbox.process.run('npm test', { cwd: '/workspace' })` |
@@ -606,7 +606,7 @@ these URLs yourself.
 | `setMode(path, 0o755)` / `setOwner(path, { owner, group })` | Like `chmod` / `chown`. Only root changes an owner: pass `user: 'root'` |
 | `downloadArchive(path \| paths, { format, exclude })` | tar (default) or `tar.gz` stream; several paths go in under their base names |
 | `uploadArchive(dir, data, { format })` | Extracts into `dir`. Not atomic: upload into a new dir, then `move` |
-| `signedUrl(path \| paths, { method: 'GET' \| 'PUT', expiresIn, format, exclude })` | `{ url, method, expires_at, single_use }`. `expiresIn` 1–900 s, default 300. A `PUT` URL uploads once. `format` (`GET` only) makes an archive URL; `exclude` and several paths need `format`. The URL is a credential |
+| `signedUrl(path \| paths, { method: 'GET' \| 'PUT', ttlSeconds, format, exclude })` | `{ url, method, expires_at, single_use }`. `ttlSeconds` 1–900 s, default 300. A `PUT` URL uploads once. `format` (`GET` only) makes an archive URL; `exclude` and several paths need `format`. The URL is a credential |
 | `watch(path, { recursive, exclude, includeEntry })` | Async iterable of `ready`, `changes`, `resync`, `end`. `watch.close()` or `break` ends it |
 
 ```ts
