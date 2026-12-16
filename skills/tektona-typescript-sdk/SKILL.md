@@ -543,13 +543,15 @@ hibernated mid-job. Disable auto-pause before you launch one:
 ```ts
 // A batch job needs no desktop, so the headless template
 await tek.sandbox.create({ template: 'tektona/sandbox-base', auto_pause_after: '0' })  // '0' = never
-await sandbox.updateLifecycleConfig({ auto_pause_after: '15m', auto_resume: true })
+const { configured } = await sandbox.getLifecycleConfig()
+await sandbox.updateLifecycleConfig({ ...configured, auto_pause_after: '15m', auto_resume: true })
 ```
 
-`auto_pause_after` and `auto_delete_after` are Go duration strings. In the
-**create** body, `'0'` means never and an omitted field inherits the project or
-platform default. In `updateLifecycleConfig`, `'0'` disables the timer and an
-**empty string** clears the sandbox's own value, so the default applies again. `auto_delete_after` applies only to a **paused** sandbox and its clock
+`auto_pause_after` and `auto_delete_after` take whole `s`, `m`, `h` or `d`, such as
+`90s` or `7d`. In the **create** body, `'0'` means never and an omitted field
+inherits the project or platform default. `updateLifecycleConfig` replaces all
+four values: `'0'` disables the timer and **`null`** clears the sandbox's own
+value, so the default applies again. `auto_delete_after` applies only to a **paused** sandbox and its clock
 starts at the pause — read `'7d'` as "delete 7 days after it pauses". A resume
 clears the clock. `preventAutoPause: true` on a single process is the narrower
 alternative: it pins the sandbox awake for that process's lifetime only.
