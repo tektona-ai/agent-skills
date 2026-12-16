@@ -721,7 +721,7 @@ method**:
 |---|---|
 | Hard reset | `generated.resetSandbox` |
 | Sandbox visibility (public / private) | `public: true` at create time, or `generated.setSandboxVisibility` |
-| Project lifecycle defaults | `generated.getProjectLifecycleDefaults` / `updateProjectLifecycleDefaults` |
+| Project lifecycle defaults | `generated.getProjectSandboxLifecycleSettings` / `updateProjectSandboxLifecycleSettings` |
 | An SSH connection | `sandbox.ssh.access()` mints credentials only. Connect with your own ssh client, or run commands with `sandbox.process.run` |
 
 Reach the uncovered operations through the generated transport layer. It is
