@@ -17,6 +17,8 @@ Read this to create, wait for, view, fork, tag, pause, resume or delete a sandbo
 | Task | Command |
 |---|---|
 | Create sandbox | `tektona sandbox create <template>[:<template-tag>] [--template-version <id> --cpu N --memory N --disk N --env K=V --no-egress-defaults --git-repository <ref>[=fetch\|push] --tag <sandbox-tag> ...]` (`--tag` labels the sandbox, it does not pick a template tag) |
+| Create sandbox from a preset | `tektona sandbox create --preset <name> [--size <size>]` (no template argument, no `--cpu/--memory/--disk`) |
+| List, show, save or delete presets | `tektona sandbox preset ls\|get <name>\|set <name> --template <ref> --size NAME=CPU/MEM/DISK ... [--egress-policy <ref>] [--egress-policy-set <ref>]\|rm <name>` |
 | Show resource limits (min, max, default) | `tektona sandbox limits [-o json]` |
 | Create + SSH in | `tektona s c tektona/desktop --ssh` |
 | Create + desktop in browser | `tektona s c tektona/desktop` then `tektona vnc <id> --start-desktop --browser` |
