@@ -115,6 +115,8 @@ Only the owner can confirm a suspended injection with `--confirm-inject <entry-i
 
 ## Shared policies, sets and guardrails
 
+Use `tektona egress set` for `tektona egress policy-set`.
+
 Project Admins manage project objects. Org Owners and Admins manage org objects.
 Preview with `tektona manifest apply --filename FILE --dry-run`. Check the target before you use `--yes`.
 Use `--reason "Explain the change"` to record a reason. Apply each approval separately.
@@ -143,13 +145,22 @@ spec:
       mode: audit
 ```
 
-**Safe updates.** Export the same object with `get` before each edit, also for settings and sandbox blocks.
+**Safe updates.** Use `get` to inspect policies, sets and guardrails. Before an edit, export the latest YAML with one of these commands.
+
+```bash
+tektona manifest export egress-policy api > api.yaml
+tektona manifest export egress-policy-set frontend > frontend.yaml
+tektona manifest export egress-guardrail > guardrail.yaml
+```
+
+For a sandbox block, use `tektona sandbox egress get "$ID"` instead.
 Keep `# revision: N` and each `id`. Without the comment, the CLI reads the latest revision and can overwrite concurrent edits.
 On HTTP 409, export again. Reconcile the changes and repeat the tests before another apply.
 
 - Use `tektona egress policy ls`, `get REF`, `history REF [REVISION]` or `rm REF`. Substitute `policy-set` for sets.
   History with a revision shows the diff. Deletion leaves the last revision on prior references.
   To revoke a policy, apply `spec: {}` first. Detach a set before deletion.
+- Filter `tektona egress policy ls` with `--scope project|org|system`. Omit the flag for all visible policies.
 - Use `tektona egress guardrail get` or `history [REVISION]` with `--level project|org|system`.
   Org members can read the system guardrail. Only the operator can change it.
 - Use `tektona egress guardrail stats --level project --days 7` for refusals, audit matches and exceptions.
@@ -302,7 +313,7 @@ tektona manifest export --scope project --dir infra/
 tektona manifest apply --filename infra/ --dry-run
 ```
 
-Export omits revision comments. For concurrent edits, use `get` and keep the revision comment.
+Directory exports omit revision comments. For concurrent edits, export one resource and keep its revision comment.
 Apply checks the plan before the first write. If a write fails, earlier changes remain in effect.
 Keep live sandbox edits separate. Use `tektona sandbox egress apply` for those edits.
 
