@@ -4,6 +4,30 @@ A destination limits where Tektona can send a secret. It grants no access and ad
 A policy grants access. Its `http.inject` list tells the gateway which credentials to add.
 Trust the upstream first. It receives the credential and can disclose it.
 
+## Private addresses
+
+In org and project policies, exact names, `*.corp.example` and `*` allow private DNS answers by default.
+With `*`, any DNS name can point to a private service.
+To limit private DNS answers, set `privateCidrs: [10.20.0.0/16]` on the `hosts` entry.
+For public addresses only, set `privateCidrs: []`.
+
+For direct access to a private IP, use a separate `cidrs` entry with TCP or UDP ports.
+For example, this policy allows TCP port 5432 on one address:
+
+```yaml
+apiVersion: tektona.ai/v1
+kind: EgressPolicy
+metadata: {name: internal-db}
+spec:
+  allow:
+    - cidrs: [10.20.0.5/32]
+      tcp:
+        ports: [5432]
+```
+
+`tektona/open` and sandbox inline policies allow public addresses only.
+Guardrails still apply.
+
 ## Test a personal Anthropic key
 
 Use Bash, jq and a fresh directory in a test project. This example needs project Admin for the shared policy.
