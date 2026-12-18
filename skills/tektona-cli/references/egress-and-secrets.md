@@ -333,7 +333,8 @@ printf '%s' "${VALUE:?}" | tektona manifest init secret payments/stripe --no-inp
 ```
 
 Under `spec`, add `destinations: [{hosts: [api.stripe.com], ports: [443]}]`.
-Optional `requests` restricts use further. For org secrets, add `projects` (a list or `all`).
+Use `destinations[].requests` for rules that apply only to that host and port.
+For different rules on different hosts, use separate destinations. Secret-wide `requests` adds a limit to all destinations. For org secrets, add `projects` (a list or `all`).
 Attach a separate policy for injection. Commit only sealed values.
 
 ```bash
